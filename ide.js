@@ -328,7 +328,7 @@ function openSettings(){
  $('#setVmTrace').checked=state.vm.trace; $('#setVmStrict').checked=state.vm.strict; $('#setVmSuspend').checked=state.vm.suspend; $('#setVmDebugger').value=state.vm.debugger;
  $('#modalSettings').classList.remove('hidden');
 }
-$('#btnSettings').onclick=openSettings;
+var _bs=document.getElementById('btnSettings'); if(_bs) _bs.onclick=openSettings;
 $('#btnSettingsCancel').onclick=()=>$('#modalSettings').classList.add('hidden');
 $('#btnSettingsOk').onclick=()=>{
  state.vm.options=$('#setVmOptions').value; state.vm.heap_mb=+$('#setVmHeap').value||512; state.vm.stack=+$('#setVmStack').value||256; state.vm.port=$('#setVmPort').value;
@@ -682,7 +682,7 @@ async function gitCheckout(br){ gitLogPrint('$ git checkout '+br,''); var j=awai
   {name:'Debug', sub:'Debug current file', run:function(){ if(typeof startDebug==='function') startDebug(); }},
   {name:'New File', sub:'Create a new file', run:function(){ var b=document.getElementById('btnNew'); if(b) b.click(); }},
   {name:'Toggle Console', sub:'Toggle bottom console', run:function(){ if(typeof toggleBottomTo==='function') toggleBottomTo('console'); }},
-  {name:'Open Settings', sub:'VM / debugger settings', run:function(){ var b=document.getElementById('btnSettings'); if(b) b.click(); }}
+  {name:'Open Settings', sub:'VM / debugger settings', run:function(){ if(typeof openSettings==='function') openSettings(); }}
  ];
  function escH(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
  function fileIcon(p){ if(typeof novaIcon==='function') return novaIcon(iconForFile(p)); return '<span class="ms-sym">description</span>'; }

@@ -39,7 +39,6 @@
 <div class="tb-right">
     <div class="jb-dd" id="themeDD"><button class="jb-dd-btn" id="themeBtn" type="button"><span class="jb-dd-label">Darcula</span><span class="jb-chev">▾</span></button><div class="jb-menu hidden" id="themeMenu"><button type="button" data-val="darcula">Darcula</button><button type="button" data-val="dracula">Dracula</button><button type="button" data-val="one-dark">One Dark</button><button type="button" data-val="light">Light</button><button type="button" data-val="solarized">Solarized Dark</button><button type="button" data-val="high-contrast">High Contrast</button><button type="button" data-val="monokai">Monokai</button><button type="button" data-val="custom">Custom…</button></div></div>
     <button id="btnThemes" data-tip="Customize theme" class="icon-btn"><span class="ms-sym">palette</span></button>
-    <button id="btnSettings" data-tip="VM / debugger settings" class="icon-btn"><span class="ms-sym">settings</span></button>
     <span class="trial-pill">Nova</span>
   </div>
 <select id="runConfig" class="hidden"><option value="main">Main</option><option value="debug">Debug VM</option><option value="custom">Custom VM…</option></select><select id="themeSelect" class="hidden"><option value="darcula">Darcula</option></select></header>
@@ -60,7 +59,6 @@
     
     
     <span class="stripe-spacer"></span>
-    <button class="stripe-btn" id="stripeSettings" data-tip="Settings"><span class="ms-sym">settings</span></button>
   </nav>
   <aside id="leftTool" class="tool-window">
     <div class="tw-head"><span class="tw-title">Project</span><span class="tw-actions"><button id="btnCollapseAll" class="icon-btn sm"><span class="ms-sym">unfold_less</span></button></span></div>
@@ -134,7 +132,7 @@
   <span class="sb-spacer"></span>
   <span id="sbProblems">0 problems</span>
   <span id="sbReady">Ready</span>
-  <span><span class="ms-sym">notifications</span></span><span><span class="ms-sym">settings</span></span>
+  <span><span class="ms-sym">notifications</span></span>
 </footer>
 </div>
 <div id="modalSettings" class="modal hidden"><div class="modal-box jb-dialog">
@@ -194,7 +192,7 @@
   var lt=document.getElementById('leftTool'), rt=document.getElementById('rightTool');
   document.getElementById('stripeRight').onclick=function(){toggle(rt,this);};
   document.getElementById('stripeProject').onclick=function(){ if(window.__novaHandled){ window.__novaHandled=false; return; } toggle(lt,this); };
-  document.getElementById('stripeSettings').onclick=function(){document.getElementById('btnSettings').click();};
+  /* stripeSettings gear removed */
 })();
 </script>
 </body>
