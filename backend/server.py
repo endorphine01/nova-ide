@@ -4,6 +4,8 @@
 Routes:
   GET  /api/files            -> project tree (JSON, relative paths)
   GET  /api/file?path=...    -> file contents
+POST /api/file/save       {path, content} -> write file under project
+POST /api/file/delete     {path} -> delete file under project
   POST /api/run              {source, filename, args}  -> {output, error}
   POST /api/debug/start      {source, filename, vm:{...}, breakpoints:{file:[lines]}} -> session
   POST /api/debug/step       {mode: over|into|out|resume|stop, vm:{...}} -> paused snapshot
@@ -365,6 +367,42 @@ def rpc_handle(body):
         if _rpc_connect(app_id): ok = _rpc_send_activity(act)
     return {'ok': bool(ok), 'connected': bool(ok)}
 
+
+def _safe_root_path(rel):
+    """Resolve rel inside ROOT only (never _MEIPASS); None if it escapes."""
+    rel = (rel or '').replace(chr(92), '/').lstrip('/')
+    if not rel or rel.startswith('../') or '/../' in rel or rel.endswith('/..'):
+        return None
+    cand = os.path.normpath(os.path.join(ROOT, rel))
+    base = os.path.normpath(ROOT)
+    if cand != base and not cand.startswith(base + os.sep):
+        return None
+    return cand
+
+def file_save(body):
+    full = _safe_root_path(body.get('path', ''))
+    if full is None:
+        return {'ok': False, 'error': 'Invalid path'}
+    if os.path.isdir(full):
+        return {'ok': False, 'error': 'Path is a folder'}
+    parent = os.path.dirname(full)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(full, 'w', encoding='utf-8') as fh:
+        fh.write(body.get('content', '') or '')
+    return {'ok': True, 'path': (body.get('path','') or '').replace(chr(92), '/').lstrip('/')}
+
+def file_delete(body):
+    full = _safe_root_path(body.get('path', ''))
+    if full is None:
+        return {'ok': False, 'error': 'Invalid path'}
+    if os.path.isdir(full):
+        return {'ok': False, 'error': 'Folders cannot be deleted here - delete the folder in Explorer'}
+    if not os.path.isfile(full):
+        return {'ok': False, 'error': 'File not found'}
+    os.remove(full)
+    return {'ok': True, 'path': (body.get('path','') or '').replace(chr(92), '/').lstrip('/')}
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _json(self, obj, code=200):
@@ -421,6 +459,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = self._body()
         except Exception as e:
             return self._json({'error': str(e)}, 400)
+        if u.path == '/api/file/save':
+            return self._json(file_save(body))
+        if u.path == '/api/file/delete':
+            return self._json(file_delete(body))
         if u.path == '/api/rpc':
             return self._json(rpc_handle(body))
         if u.path == '/api/build':

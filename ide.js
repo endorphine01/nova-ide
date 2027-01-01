@@ -125,7 +125,7 @@ function openFile(path){
  state.active=path; renderTabs(); renderProjectSelection(); /*rpcPushOnFile*/ try{if(typeof rpcPush==='function')setTimeout(rpcPush,250);}catch(e){}
  if(path in state.contents){editor.value=state.contents[path]; highlight(); return renderStructure();}
  fetch('/api/file?path='+encodeURIComponent(path)).then(r=>r.json()).then(j=>{
-  state.contents[path]=j.content||''; editor.value=state.contents[path]; highlight(); renderStructure(); renderCrumbs();
+  state.contents[path]=j.content||''; (state.savedContents=state.savedContents||{})[path]=state.contents[path]; editor.value=state.contents[path]; highlight(); renderStructure(); renderCrumbs();
  }).catch(e=>{editor.value='// could not load '+path; highlight();});
 }
 function renderProjectSelection(){ $$('#projectTree div').forEach(d=>d.classList.toggle('selected',d.dataset.path===state.active)); }
@@ -136,8 +136,8 @@ function renderTabs(){
   const t=document.createElement('div'); t.className='tab'+(p===state.active?' active':'');
   const dirty=state.contents[p]!==undefined&&state.contents[p]!==editor.value&&p===state.active;
   t.innerHTML=novaIcon(iconForFile(p))+'<span>'+(p.split('/').pop())+'</span>'+(dirty?'<span class="dirty-dot">●</span>':'');
-  const x=document.createElement('span'); x.className='close'; x.textContent='×'; x.title='Close';
-  x.onclick=(e)=>{e.stopPropagation(); closeTab(p);};
+  const x=document.createElement('span'); x.className='close'; x.textContent='×'; x.dataset.tip='Close';
+  x.onclick=(e)=>{e.stopPropagation(); if(typeof closeTabWithPrompt==='function')closeTabWithPrompt(p); else closeTab(p);};
   t.appendChild(x); t.onclick=()=>{if(state.active!==p)openFile(p);};
   bar.appendChild(t);
  });
@@ -389,7 +389,7 @@ document.addEventListener('keydown',(e)=>{
  if(e.key==='F8'){e.preventDefault(); dbgStep('over');}
  if(e.key==='F7'){e.preventDefault(); dbgStep('into');}
  if(e.shiftKey&&e.key==='F5'){e.preventDefault(); startDebug();}
- if(e.key==='s'&&(e.ctrlKey||e.metaKey)){e.preventDefault(); logOut('Saved '+curName()+' (in-memory; backend save not wired)');}
+ if(e.key==='s'&&(e.ctrlKey||e.metaKey)){e.preventDefault(); if(state.active)saveTabFile(state.active);}
 });
 
 
@@ -850,3 +850,105 @@ function rpcApplyFromSettings(){ var c=rpcRead(); rpcSave(c); rpcPush(); }
  setInterval(function(){ if(rpcLoad().enabled) rpcPush(); }, 15000);
  rpcPush();
 })();
+
+
+// ---- tab right-click menu: Save / Close / Delete ----
+function tabIsDirty(p){ if(!state.savedContents) return false; if(state.contents[p]===undefined) return false; var cur=(p===state.active)?editor.value:state.contents[p]; return (state.savedContents[p]||'')!==cur; }
+function saveTabFile(p){
+  if(!p) return Promise.resolve(false);
+  if(p===state.active) state.contents[p]=editor.value;
+  var content=state.contents[p]||'';
+  return fetch('/api/file/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:p,content:content})})
+    .then(function(r){return r.json();})
+    .then(function(j){
+      if(j&&j.ok){
+        if(!state.savedContents) state.savedContents={};
+        state.savedContents[p]=content;
+        if(!state.files.includes(p)) state.files.push(p);
+        renderTabs(); renderProject();
+        try{logOut('Saved '+p);}catch(e){}
+        return true;
+      }
+      logOut('Save failed: '+((j&&j.error)||'unknown error')); return false;
+    })
+    .catch(function(e){ logOut('Save failed: '+e); return false; });
+}
+function deleteTabFile(p){
+  if(!p) return;
+  var name=p.split('/').pop();
+  if(!confirm('Delete "'+name+'" from disk?\n\n'+p+'\n\nThis cannot be undone.')) return;
+  fetch('/api/file/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:p})})
+    .then(function(r){return r.json();})
+    .then(function(j){
+      if(j&&j.ok){
+        delete state.contents[p];
+        if(state.savedContents) delete state.savedContents[p];
+        state.files=state.files.filter(function(f){return f!==p;});
+        logOut('Deleted '+p);
+        closeTab(p); renderTabs(); renderProject();
+        if(typeof refreshGit==='function') try{refreshGit();}catch(e){}
+      } else {
+        logOut('Delete failed: '+((j&&j.error)||'unknown error'));
+      }
+    })
+    .catch(function(e){ logOut('Delete failed: '+e); });
+}
+function closeTabWithPrompt(p){
+  if(!tabIsDirty(p)){ closeTab(p); return; }
+  var name=p.split('/').pop();
+  var choice=confirm('Save changes to "'+name+'" before closing?\n\nOK = Save and close\nCancel = Discard changes and close');
+  if(choice){ saveTabFile(p).then(function(ok){ if(ok) closeTab(p); }); }
+  else { if(state.savedContents&&state.savedContents[p]!==undefined) state.contents[p]=state.savedContents[p]; closeTab(p); }
+}
+var _tabCtxEl=null;
+function closeTabCtx(){ if(_tabCtxEl){ _tabCtxEl.remove(); _tabCtxEl=null; } }
+function showTabCtxMenu(x,y,p){
+  closeTabCtx();
+  var dirty=tabIsDirty(p);
+  var m=document.createElement('div'); m.className='tab-ctx'; m.id='tabCtxMenu';
+  var head=document.createElement('div'); head.style.cssText='padding:4px 10px 2px;color:#8b9097;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px';
+  head.textContent=p; m.appendChild(head);
+  function item(label,key,cls,fn,disabled){
+    var b=document.createElement('button'); if(cls) b.className=cls; b.disabled=!!disabled;
+    b.innerHTML='<span></span>'+(key?'<span class="tab-ctx-key"></span>':'');
+    b.firstChild.textContent=label; if(key) b.lastChild.textContent=key;
+    b.onclick=function(e){ e.stopPropagation(); closeTabCtx(); if(fn)fn(); };
+    return b;
+  }
+  var sep=document.createElement('div'); sep.className='tab-ctx-sep';
+  m.appendChild(item('Save', 'Ctrl+S', '', function(){ saveTabFile(p); }, false));
+  m.appendChild(sep);
+  m.appendChild(item('Close', '', '', function(){ closeTabWithPrompt(p); }, false));
+  m.appendChild(item('Close Others', '', '', function(){
+    var others=(state.tabs||[]).filter(function(t){return t!==p;});
+    others.forEach(function(t){ if(t===p) return; if(!tabIsDirty(t)) closeTab(t); });
+    renderTabs();
+  }, false));
+  m.appendChild(sep.cloneNode());
+  m.appendChild(item('Delete File', '', 'danger', function(){ deleteTabFile(p); }, false));
+  document.body.appendChild(m); _tabCtxEl=m;
+  var mw=m.offsetWidth||200, mh=m.offsetHeight||170;
+  m.style.left=Math.min(x, window.innerWidth-mw-8)+'px';
+  m.style.top=Math.min(y, window.innerHeight-mh-8)+'px';
+  var stop=function(e){ if(!m.contains(e.target)) closeTabCtx(); };
+  setTimeout(function(){ document.addEventListener('pointerdown',stop); },0);
+  var esc=function(e){ if(e.key==='Escape'){ closeTabCtx(); document.removeEventListener('keydown',esc); } };
+  document.addEventListener('keydown',esc);
+  m.addEventListener('pointerdown',function(e){ e.stopPropagation(); });
+}
+function initTabCtxMenu(){
+  var bar=document.getElementById('editorTabs'); if(!bar||bar.dataset.ctxBound) return; bar.dataset.ctxBound='1';
+  bar.addEventListener('contextmenu',function(e){
+    var t=e.target.closest?e.target.closest('.tab'):null; if(!t) return;
+    var path=null;
+    var tabs=bar.querySelectorAll('.tab');
+    var idx=Array.prototype.indexOf.call(tabs,t);
+    var names=[...new Set([...(state.active?[state.active]:[]),...(state.tabs||[])])];
+    path=names[idx];
+    if(!path) return;
+    e.preventDefault(); e.stopPropagation();
+    if(state.active!==path) openFile(path);
+    showTabCtxMenu(e.clientX,e.clientY,path);
+  });
+}
+initTabCtxMenu();

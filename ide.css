@@ -594,3 +594,13 @@ input[type=checkbox]{border-radius:3px !important}
 .sb-spinner,.ln.bp,.jb-help{border-radius:50% !important}
 .trial-pill{border-radius:20px !important}
 .jb-chip{border-radius:20px !important}
+
+/* tab right-click menu */
+.tab-ctx{position:fixed;z-index:9998;background:#2b2d30;border:1px solid #45474c;border-radius:6px;padding:4px;min-width:190px;box-shadow:0 10px 32px rgba(0,0,0,.6)}
+.tab-ctx button{display:flex;width:100%;text-align:left;padding:6px 10px;border-radius:4px;background:transparent;border:none;color:#dfe1e5;font:12.5px var(--ui-font);cursor:pointer;align-items:center;gap:8px}
+.tab-ctx button:hover{background:#3574f0;color:#fff}
+.tab-ctx button.danger:hover{background:#c62f3b}
+.tab-ctx button:disabled{opacity:.45;cursor:default}
+.tab-ctx .tab-ctx-sep{height:1px;background:#3f4247;margin:4px 6px}
+.tab-ctx .tab-ctx-key{margin-left:auto;color:#9aa0a8;font-size:11.5px}
+.tab-ctx button:hover .tab-ctx-key{color:#dbe7ff}
