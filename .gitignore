@@ -1,0 +1,8 @@
+build/
+dist/build_export/
+build_export/
+__pycache__/
+*.pyc
+hello.py
+.nova_build/
+dist/t.py

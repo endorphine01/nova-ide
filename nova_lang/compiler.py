@@ -65,8 +65,6 @@ def _nova_main():
         return int(e.code or 0)
     return 0
 
-if __name__ == "__main__":
-    raise SystemExit(_nova_main())
 '''
     full = runtime + runner.replace("__NOVA_SRC__", repr(nova_src))
     # imports in interpreter that reference parser module at call time:
@@ -76,6 +74,71 @@ if __name__ == "__main__":
         f.write(full)
     return out_path
 
+# ---- native DLL export (Windows) ----
+def _find_c_compiler():
+    import shutil
+    for cand in ('cl', 'gcc', 'clang', 'cc'):
+        p = shutil.which(cand)
+        if p:
+            return p
+    for base in (r'C:\Program Files\Microsoft Visual Studio', r'C:\Program Files (x86)\Microsoft Visual Studio'):
+        if os.path.isdir(base):
+            for root, dirs, files in os.walk(base):
+                if 'cl.exe' in files and 'VC' in root.replace(os.sep, '/'):
+                    return os.path.join(root, 'cl.exe')
+    return None
+
+def _c_escape(s):
+    out = []
+    for ch in s:
+        o = ord(ch)
+        if ch == '\\': out.append('\\\\')
+        elif ch == '"': out.append('\\"')
+        elif ch == '\n': out.append('\\n')
+        elif ch == '\r': out.append('\\r')
+        elif ch == '\t': out.append('\\t')
+        elif o < 32 or o > 126:
+            b = ch.encode('utf-8', 'replace')
+            out.append(''.join('\\x%02x' % x for x in b))
+        else: out.append(ch)
+    return ''.join(out)
+
+def compile_to_dll(source_path, out_path=None):
+    import tempfile, subprocess
+    py_out = compile_to_python(source_path)
+    base = os.path.splitext(os.path.basename(source_path))[0]
+    dll_out = os.path.abspath(out_path) if out_path else os.path.abspath(base + '.dll')
+    cc = _find_c_compiler()
+    if not cc:
+        return (None, 'No C/C++ compiler found (install Visual Studio Build Tools or MinGW). Bundled Python: ' + py_out)
+    with open(py_out, encoding='utf-8') as f: bundle = f.read()
+    workdir = tempfile.mkdtemp(prefix='nova_dll_')
+    hdr = os.path.join(workdir, 'nova_bundle.h')
+    lines = ['static const char NOVA_BUNDLE[] =']
+    for i in range(0, len(bundle), 800):
+        lines.append('"' + _c_escape(bundle[i:i+800]) + '"')
+    lines.append(';')
+    with open(hdr, 'w', encoding='utf-8') as f: f.write('\n'.join(lines))
+    csrc = os.path.join(workdir, 'nova_dll.cpp')
+    src = []
+    src.append('#include <windows.h>')
+    src.append('#include "nova_bundle.h"')
+    src.append('extern "C" __declspec(dllexport) const char* nova_bundle(void){ return NOVA_BUNDLE; }')
+    src.append('extern "C" __declspec(dllexport) const char* nova_version(void){ return "Nova 1.0"; }')
+    src.append('BOOL APIENTRY DllMain(HMODULE hModule, DWORD r, LPVOID p){ (void)hModule; (void)r; (void)p; return TRUE; }')
+    with open(csrc, 'w', encoding='utf-8') as f: f.write('\n'.join(src))
+    is_msvc = os.path.basename(cc).lower().startswith('cl')
+    if is_msvc:
+        cmd = [cc, '/nologo', '/LD', '/O2', '/EHsc', '/I' + workdir, csrc, '/Fe:' + dll_out, '/link', '/SUBSYSTEM:WINDOWS']
+    else:
+        cmd = [cc, '-shared', '-O2', '-I' + workdir, csrc, '-o', dll_out]
+    r = subprocess.run(cmd, capture_output=True, text=True, cwd=workdir, creationflags=0x08000000)
+    if r.returncode != 0:
+        return (None, 'C compiler failed: ' + ((r.stderr or '') + (r.stdout or ''))[-2000:])
+    return (dll_out if os.path.isfile(dll_out) else None, 'ok')
+
+
+
 def compile_to_exe(source_path, out_path=None):
     py_out = compile_to_python(source_path, out_path or (os.path.splitext(source_path)[0] + ".py"))
     exe_name = os.path.splitext(os.path.basename(py_out))[0]
@@ -84,7 +147,7 @@ def compile_to_exe(source_path, out_path=None):
         import PyInstaller  # noqa
     except ImportError:
         return (py_out, None, "PyInstaller not installed. Install with: pip install pyinstaller  (then re-run with --exe)")
-    r = subprocess.run([sys.executable, "-m", "PyInstaller", "--onefile", "--name", exe_name, "--distpath", ".", "--workpath", ".nova_build", "--specpath", ".nova_build", py_out], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-m", "PyInstaller", "--onefile", "--name", exe_name, "--distpath", ".", "--workpath", ".nova_build", "--specpath", ".nova_build", py_out], capture_output=True, text=True, creationflags=0x08000000)
     if r.returncode != 0:
         return (py_out, None, "PyInstaller failed:\n" + r.stderr[-2000:])
     exe = os.path.join(os.getcwd(), exe_name + ".exe")

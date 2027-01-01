@@ -453,3 +453,126 @@ select,input{border-radius:8px}
 .git-diff .d-add{color:#6aab73}.git-diff .d-del{color:#f26d6d}.git-diff .d-hunk{color:#56a8f5}
 /* tree status colors */
 .tree .st-M{color:#548af7}.tree .st-A{color:#6aab73}.tree .st-U{color:#8b9097}.tree .st-D{color:#f26d6d}.tree .st-R{color:#c9a7ff}
+
+#stripeGit svg{width:16px;height:16px}
+#branchBtn{cursor:pointer}
+#branchLabel,#sbBranchLabel{white-space:nowrap}
+
+/* console scroll fix (clear-on-run) */
+#center{min-height:0;overflow:hidden}
+#bottomArea{flex:0 0 190px;height:190px;min-height:0;overflow:hidden}
+.bt-pane{min-height:0;overflow-y:auto;overflow-x:auto;scrollbar-gutter:stable}
+.bt-pane pre{max-height:100%}
+.con-pane{min-height:0;overflow:hidden}
+#consoleLog{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overflow-x:auto;scrollbar-gutter:stable}
+.con-bar{flex:0 0 auto}
+#tab-gitlog,#tab-output,#tab-problems,#tab-run{overflow-y:auto}
+
+/* Material Symbols Rounded (Google Fonts icons) */
+@font-face{font-family:'Material Symbols Rounded';font-style:normal;font-weight:100 700;font-display:block;src:url(nova_icons/MaterialSymbolsRounded.woff2) format('woff2');}
+.ms-sym{font-family:'Material Symbols Rounded';font-weight:400;font-style:normal;font-size:18px;line-height:1;letter-spacing:normal;text-transform:none;display:inline-block;white-space:nowrap;word-wrap:normal;direction:ltr;-webkit-font-feature-settings:'liga';font-variation-settings:'FILL' 0,'wght' 400,'GRAD' 0,'opsz' 24;-webkit-font-smoothing:antialiased;vertical-align:middle;user-select:none}
+.ms-sym.run-c{color:#4caf7d;font-variation-settings:'FILL' 1,'wght' 400,'GRAD' 0,'opsz' 24}
+.ms-sym.dbg-c{color:#e08a3c}
+.stripe-btn .ms-sym{font-size:19px}
+.icon-btn .ms-sym{font-size:17px}
+.branch-btn .ms-sym,.pm-cur-branch .ms-sym{font-size:15px}
+.ic .ms-sym{font-size:15px}
+.jb-dd-btn .ms-sym{font-size:15px}
+svg.ic, .ic svg{width:15px;height:15px}
+
+/* custom Nova console icon */
+.nova-con-ic{display:inline-flex;align-items:center;margin-right:2px}
+.nova-con-ic svg{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.45))}
+#consoleLog:empty::before{content:"Nova Console — output appears here. Type Nova code in the prompt below.";color:#6f737a;font-style:italic}
+
+
+/* resize handles */
+.rz-h{flex:0 0 6px;width:6px;cursor:col-resize;background:transparent;position:relative;z-index:30;margin:0 -3px}
+
+.rz-w{height:6px;flex:0 0 6px;cursor:row-resize;background:transparent;position:relative;z-index:30;margin-bottom:-6px}
+
+body.rz-active{user-select:none}
+body.rz-active-col{cursor:col-resize!important}
+body.rz-active-row{cursor:row-resize!important}
+.tool-window{transition:none}
+
+/* Search Everywhere popup (1:1 style) */
+.se-popup{position:fixed;top:52px;left:50%;transform:translateX(-50%);width:min(920px,94vw);max-height:calc(100vh - 90px);display:flex;flex-direction:column;background:#1e1f22;border:1px solid #45474c;border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.65),0 4px 14px rgba(0,0,0,.5);z-index:999;overflow:hidden;font-family:var(--ui-font)}
+.se-popup.hidden{display:none!important}
+.se-tabs{display:flex;align-items:center;gap:4px;padding:8px 10px 6px;flex-wrap:wrap}
+.se-tab{padding:4px 11px;border-radius:7px;color:#c6cad1;font:500 13px var(--ui-font);background:transparent;border:1px solid transparent;cursor:pointer}
+.se-tab:hover{background:#2e3138}
+.se-tab.active{background:#2e436e;color:#fff;border-color:#3a4b78}
+.se-check{margin-left:auto;display:flex;align-items:center;gap:7px;color:#9ba0a8;font-size:13px;cursor:pointer}
+.se-check input{accent-color:#3574f0;width:15px;height:15px;cursor:pointer}
+.se-tools{display:flex;gap:2px;margin-left:4px}
+.se-tool{width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:#9ba0a8;background:transparent;border:none;cursor:pointer}
+.se-tool:hover{background:#2e3138;color:#fff}
+.se-tool .ms-sym{font-size:16px}
+.se-field-wrap{display:flex;align-items:center;gap:8px;margin:2px 10px 8px;padding:0 8px 0 10px;height:36px;background:#141518;border:1.5px solid #3574f0;border-radius:9px;color:#9ba0a8}
+.se-find-ic{font-size:17px;color:#9ba0a8;flex:0 0 auto}
+#seInput{flex:1;background:transparent;border:none;outline:none;color:#e6e8eb;font:13.5px var(--ui-font);min-width:0}
+.se-hint{flex:0 0 auto;color:#8b9097;font-size:12px;background:#26282c;border:1px solid #3a3c41;border-radius:6px;padding:3px 8px;white-space:nowrap}
+.se-cmd-hint{flex:0 0 auto;color:#8b9097;font-size:12px;white-space:nowrap}
+.se-results{flex:1;min-height:120px;overflow-y:auto;overflow-x:hidden;padding:2px 4px 6px}
+.se-row{display:flex;align-items:center;gap:8px;padding:4px 10px 4px 8px;border-radius:6px;cursor:pointer;color:#d6d9de;font-size:13px;white-space:nowrap}
+.se-row:hover{background:#2a2d33}
+.se-row.sel{background:#2e436e;color:#fff}
+.se-row .se-ic{display:inline-flex;width:18px;text-align:center;flex:0 0 auto;color:#8b9097}
+.se-row .se-ic .ms-sym{font-size:15px}
+.se-row .se-name{font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.se-row .se-sub{color:#7d828c;font-size:12px;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.se-row.sel .se-sub{color:#aebfe0}
+.se-foot{display:flex;align-items:center;gap:10px;padding:7px 12px;border-top:1px solid #2e3036;background:#1e1f22}
+.se-foot-path{flex:1;color:#7d828c;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.se-open-right{color:#548af7;font:500 13px var(--ui-font);background:none;border:none;cursor:pointer;padding:2px 4px}
+.se-open-right:hover{color:#7aa5ff;text-decoration:underline}
+.se-empty{padding:22px;text-align:center;color:#7d828c;font-size:13px}
+
+/* custom checkbox + checkmark (all checkboxes) */
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:16px;height:16px;margin:0;flex:0 0 auto;border-radius:4px;border:1.5px solid #5b6068;background:#1e1f22;cursor:pointer;position:relative;transition:background .12s,border-color .12s;vertical-align:middle}
+input[type=checkbox]:hover{border-color:#8a9099;background:#26282c}
+input[type=checkbox]:checked{background:#3574f0;border-color:#3574f0}
+input[type=checkbox]:checked::after{content:"";position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+input[type=checkbox]:focus-visible{outline:2px solid rgba(53,116,240,.55);outline-offset:1px}
+.se-check input[type=checkbox]{width:16px;height:16px}
+
+/* colored toolbar icons + delayed tooltip */
+.tc{display:inline-flex;align-items:center;justify-content:center}
+.tc svg{display:block}
+.tc:hover{background:var(--jb-hover,#2e3138)}
+.tc:disabled{opacity:.35}
+.tc-run:hover{background:#23402f}
+.tc-debug:hover{background:#3d2c17}
+.tc-stop:hover{background:#3d2222}
+#novaTip{position:fixed;z-index:9999;background:#2b2d30;color:#dfe1e5;border:1px solid #3a3d42;border-radius:8px;padding:6px 10px;font:500 12.5px var(--ui-font,'Segoe UI');box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none;white-space:nowrap;opacity:0;transition:opacity .12s}
+#novaTip.show{opacity:1}
+#novaTip .tip-key{color:#9aa0a8;margin-left:8px}
+
+/* ===== JetBrains overall pass: kill Windows-default look ===== */
+:root{color-scheme:dark}
+html{background:#1e1f22}
+body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
+*{scrollbar-width:thin;scrollbar-color:#3f4247 #1e1f22}
+*::-webkit-scrollbar{width:10px;height:10px;background:transparent}
+*::-webkit-scrollbar-track{background:transparent;border:none}
+*::-webkit-scrollbar-thumb{background:#3f4247;border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background:#55585f}
+*::-webkit-scrollbar-corner{background:transparent}
+select{appearance:none;-webkit-appearance:none;background-color:#2b2d30;border:1px solid #3f4247;border-radius:7px;color:#dfe1e5;padding:5px 26px 5px 9px;font:12.5px var(--ui-font);cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%239aa0a8' stroke-width='1.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center}
+select:hover{border-color:#4a4d54;background-color:#313338}
+select:focus{outline:none;border-color:#3574f0;box-shadow:0 0 0 1px #3574f0}
+select option{background:#2b2d30;color:#dfe1e5}
+select option:hover,select option:checked{background:#3574f0;color:#fff}
+input[type=file]{color:#bcbec4}
+input[type=text],input:not([type]),textarea{background:#2b2d30;border:1px solid #3f4247;border-radius:7px;color:#dfe1e5}
+input[type=text]:focus,input:not([type]):focus,textarea:focus{outline:none;border-color:#3574f0;box-shadow:0 0 0 1px #3574f0}
+input::placeholder,textarea::placeholder{color:#6f737a}
+button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid rgba(53,116,240,.7);outline-offset:1px}
+::selection{background:rgba(53,116,240,.45)}
+.jb-menu{background:#2b2d30;border:1px solid #3f4247;border-radius:10px;box-shadow:0 10px 32px rgba(0,0,0,.55);padding:5px}
+.jb-menu button{border-radius:6px}
+.jb-menu button:hover{background:#3574f0;color:#fff}
+.modal-box,.jb-dialog{background:#1e1f22;border:1px solid #3a3c41;border-radius:12px;box-shadow:0 18px 60px rgba(0,0,0,.65)}
+.se-popup{background:#1e1f22;border:1px solid #45474c;border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.65),0 4px 14px rgba(0,0,0,.5)}
+#novaTip{background:#2b2d30;border:1px solid #3a3d42;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.45)}

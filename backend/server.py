@@ -48,6 +48,7 @@ def run_source(src, filename, vm=None):
     return buf.getvalue(), err, interp
 
 import subprocess as _sp, shutil as _sh
+CREATE_NO_WINDOW = 0x08000000
 
 def _git_bin():
     p = _sh.which('git')
@@ -60,7 +61,7 @@ def _git(args, timeout=30):
     exe = _git_bin()
     if not exe: return {'ok': False, 'error': 'git not found on this machine (install Git for Windows)'}
     try:
-        r = _sp.run([exe] + args, cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout)
+        r = _sp.run([exe] + args, cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, creationflags=0x08000000)
         return {'ok': r.returncode == 0, 'code': r.returncode, 'stdout': r.stdout or '', 'stderr': r.stderr or ''}
     except Exception as e:
         return {'ok': False, 'error': str(e)}
@@ -179,6 +180,191 @@ def git_handle(body):
     return {'ok': False, 'error': 'unknown git action'}
 
 
+
+def search_index():
+    out = {'classes': [], 'symbols': [], 'files': []}
+    import re as _re
+    for rel in project_files():
+        if rel.startswith(('build/', 'dist/', '.git/')) or rel.endswith(('.exe', '.ico', '.woff2', '.ttf', '.pyc')):
+            continue
+        out['files'].append(rel)
+        if not rel.lower().endswith(('.nova', '.py', '.js')):
+            continue
+        full = _resolve_static(rel) if '_resolve_static' in globals() else None
+        # resolve via ROOT fallback
+        if not full:
+            cand = os.path.join(ROOT, *rel.split('/'))
+            full = cand if os.path.isfile(cand) else None
+        if not full:
+            continue
+        try:
+            txt = open(full, encoding='utf-8', errors='ignore').read()
+        except Exception:
+            continue
+        try:
+            for m in _re.finditer(r'(?:class|interface)\s+(\w+)', txt):
+                out['classes'].append({'name': m.group(1), 'file': rel})
+            for m in _re.finditer(r'(?:fn|void|int|float|double|bool|string|long|public|private|protected)[^\n;{=]*?\b(\w+)\s*\(', txt):
+                out['symbols'].append({'name': m.group(1), 'file': rel})
+        except Exception:
+            pass
+    return out
+def build_export(body):
+    fmt = (body.get('format') or 'exe').strip().lower()
+    source = body.get('source') or ''
+    filename = body.get('filename') or 'program.nova'
+    import tempfile, shutil
+    base = os.path.splitext(os.path.basename(filename))[0] or 'program'
+    workdir = tempfile.mkdtemp(prefix='nova_build_')
+    src_path = os.path.join(workdir, base + '.nova')
+    with open(src_path, 'w', encoding='utf-8') as f: f.write(source)
+    from nova_lang.compiler import compile_to_python, compile_to_exe, compile_to_dll
+    outdir = os.path.join(ROOT, 'build_export')
+    os.makedirs(outdir, exist_ok=True)
+    try:
+        if fmt == 'exe':
+            py_out, exe, msg = compile_to_exe(src_path, os.path.join(outdir, base + '.py'))
+            if not exe:
+                return {'ok': False, 'format': fmt, 'error': msg, 'python': py_out}
+            return {'ok': True, 'format': fmt, 'name': os.path.basename(exe), 'path': exe, 'size': os.path.getsize(exe), 'python': py_out}
+        elif fmt == 'dll':
+            dll, msg = compile_to_dll(src_path, os.path.join(outdir, base + '.dll'))
+            py_out = compile_to_python(src_path, os.path.join(outdir, base + '.py'))
+            if not dll:
+                return {'ok': False, 'format': fmt, 'error': msg, 'python': py_out}
+            return {'ok': True, 'format': fmt, 'name': os.path.basename(dll), 'path': dll, 'size': os.path.getsize(dll), 'python': py_out}
+        else:
+            return {'ok': False, 'error': 'unknown format (use exe or dll)'}
+    except Exception as e:
+        return {'ok': False, 'format': fmt, 'error': str(e)}
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+# ---- Discord Rich Presence (local IPC, stdlib only) ----
+import struct, socket as _sock, time as _time, json as _json
+RPC_STATE = {'sock': None, 'app_id': None, 'start': int(_time.time()), 'last': None}
+
+class _WinPipe:
+    """Minimal client for Discord's Windows named IPC pipe (\.\pipe\discord-ipc-N)."""
+    def __init__(self, handle):
+        self.handle = handle
+    def sendall(self, data):
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        written = ctypes.c_ulong(0)
+        buf = ctypes.create_string_buffer(data, len(data))
+        if not k32.WriteFile(ctypes.c_void_p(self.handle), buf, len(data), ctypes.byref(written), None):
+            raise OSError('WriteFile failed')
+    def try_read(self):
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        avail = ctypes.c_ulong(0)
+        if k32.PeekNamedPipe(ctypes.c_void_p(self.handle), None, 0, None, ctypes.byref(avail), None) and avail.value:
+            buf = ctypes.create_string_buffer(avail.value)
+            got = ctypes.c_ulong(0)
+            if k32.ReadFile(ctypes.c_void_p(self.handle), buf, avail.value, ctypes.byref(got), None):
+                return buf.raw[:got.value]
+        return b''
+    def close(self):
+        import ctypes
+        try: ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(self.handle))
+        except Exception: pass
+
+def _rpc_open_pipe(i):
+    import ctypes
+    k32 = ctypes.windll.kernel32
+    path = '\\\\.\pipe\discord-ipc-%d' % i
+    for _attempt in range(10):
+        h = k32.CreateFileW(path, 0xC0000000, 0, None, 3, 0x80, None)
+        if h and h != ctypes.c_void_p(-1).value:
+            return _WinPipe(h)
+        err = ctypes.get_last_error()
+        if err == 231:  # ERROR_PIPE_BUSY
+            k32.WaitNamedPipeW(path, 2000)
+            continue
+        break
+    return None
+
+def _rpc_connect(app_id):
+    _rpc_close()
+    for i in range(10):
+        try:
+            if os.name == 'nt':
+                s = _rpc_open_pipe(i)
+                if not s: continue
+            else:
+                if not hasattr(_sock, 'AF_UNIX'): return False
+                path = os.path.join(os.environ.get('XDG_RUNTIME_DIR','/tmp'), 'discord-ipc-%d' % i)
+                s = _sock.socket(_sock.AF_UNIX, _sock.SOCK_STREAM)
+                s.settimeout(2)
+                s.connect(path)
+            RPC_STATE['sock'] = s
+            RPC_STATE['app_id'] = str(app_id)
+            payload = _json.dumps({'v': 1, 'client_id': str(app_id)}).encode('utf-8')
+            s.sendall(struct.pack('<II', 0, len(payload)) + payload)
+            try: s.try_read()
+            except Exception: pass
+            return True
+        except Exception:
+            try: s.close()
+            except Exception: pass
+    return False
+
+def _rpc_close():
+    s = RPC_STATE.get('sock')
+    if s:
+        try: s.close()
+        except Exception: pass
+    RPC_STATE['sock'] = None
+
+def _rpc_send_activity(activity):
+    s = RPC_STATE.get('sock')
+    if not s: return False
+    payload = _json.dumps({'cmd': 'SET_ACTIVITY', 'args': {'pid': os.getpid(), 'activity': activity}, 'nonce': 'nova-%d' % int(_time.time()*1000)}).encode('utf-8')
+    try:
+        s.sendall(struct.pack('<II', 1, len(payload)) + payload)
+        try: s.try_read()
+        except Exception: pass
+        return True
+    except Exception:
+        _rpc_close()
+        return False
+
+def rpc_handle(body):
+    action = (body.get('action') or '').strip().lower()
+    if action == 'disconnect':
+        _rpc_close()
+        return {'ok': True, 'connected': False}
+    app_id = str(body.get('app_id') or '').strip()
+    if not app_id:
+        return {'ok': False, 'error': 'Application ID required (Discord Developer Portal -> your app)' }
+    if RPC_STATE.get('sock') is None or RPC_STATE.get('app_id') != app_id:
+        if not _rpc_connect(app_id):
+            return {'ok': False, 'error': 'Discord not found (is Discord open? IPC pipes discord-ipc-0..9)' }
+        RPC_STATE['start'] = int(body.get('start') or _time.time())
+    act = {}
+    details = (body.get('details') or '').strip()
+    state = (body.get('state') or '').strip()
+    if details: act['details'] = details[:128]
+    if state: act['state'] = state[:128]
+    act['timestamps'] = {'start': int(RPC_STATE['start'])}
+    assets = {}
+    if (body.get('large_key') or '').strip(): assets['large_image'] = body['large_key'].strip()
+    if (body.get('large_text') or '').strip(): assets['large_text'] = body['large_text'].strip()[:128]
+    if (body.get('small_key') or '').strip(): assets['small_image'] = body['small_key'].strip()
+    if (body.get('small_text') or '').strip(): assets['small_text'] = body['small_text'].strip()[:128]
+    if assets: act['assets'] = assets
+    btns = []
+    for lk, uk in (('btn1_label','btn1_url'), ('btn2_label','btn2_url')):
+        lab = (body.get(lk) or '').strip(); url = (body.get(uk) or '').strip()
+        if lab and url: btns.append({'label': lab[:32], 'url': url[:512]})
+    if btns: act['buttons'] = btns
+    ok = _rpc_send_activity(act)
+    if not ok:
+        if _rpc_connect(app_id): ok = _rpc_send_activity(act)
+    return {'ok': bool(ok), 'connected': bool(ok)}
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _json(self, obj, code=200):
@@ -203,6 +389,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path)
         if u.path == '/api/files':
             return self._json({'files': project_files()})
+        if u.path == '/api/search':
+            return self._json(search_index())
         if u.path == '/api/file':
             q = urllib.parse.parse_qs(u.query)
             rel = q.get('path', [''])[0]
@@ -233,6 +421,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = self._body()
         except Exception as e:
             return self._json({'error': str(e)}, 400)
+        if u.path == '/api/rpc':
+            return self._json(rpc_handle(body))
+        if u.path == '/api/build':
+            return self._json(build_export(body))
         if u.path == '/api/git':
             return self._json(git_handle(body))
         if u.path == '/api/run':

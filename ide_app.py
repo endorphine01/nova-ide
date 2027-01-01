@@ -23,6 +23,91 @@ def _serve(server):
     import http.server
     http.server.ThreadingHTTPServer(('127.0.0.1', PORT), server.Handler).serve_forever()
 
+class _Api:
+    _win = None
+    def _w(self):
+        return _Api._win
+    def window_close(self):
+        w = self._w()
+        if w:
+            try: w.destroy(); return True
+            except Exception: return False
+        return False
+    def window_minimize(self):
+        w = self._w()
+        if w:
+            try: w.minimize(); return True
+            except Exception: return False
+        return False
+    def window_maximize(self):
+        w = self._w()
+        if w:
+            try:
+                w.toggle_fullscreen(); return True
+            except Exception:
+                pass
+            try: w.maximize(); return True
+            except Exception: return False
+        return False
+
+def _set_window_icon(window):
+    """Set the native window + class icon so Task Manager/taskbar show the Nova icon (not the generic folder)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        candidates = [os.path.join(_bundle_dir(), 'nova.ico'), os.path.join(_exe_dir(), 'nova.ico'), os.path.join(_exe_dir(), 'dist', 'nova.ico')]
+        ico = next((p for p in candidates if os.path.isfile(p)), None)
+        if not ico:
+            return False
+        user32 = ctypes.WinDLL('user32', use_last_error=True)
+        IMAGE_ICON = 1
+        LR_LOADFROMFILE = 0x00000010
+        LR_DEFAULTSIZE = 0x00000008
+        LoadImageW = user32.LoadImageW
+        LoadImageW.restype = wintypes.HANDLE
+        LoadImageW.argtypes = [wintypes.HANDLE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        big = LoadImageW(None, ico, IMAGE_ICON, 32, 32, LR_LOADFROMFILE)
+        small = LoadImageW(None, ico, IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
+        if not big and not small:
+            return False
+        hwnd = getattr(window, 'native', None)
+        if hwnd is None:
+            return False
+        if isinstance(hwnd, int):
+            h = hwnd
+        else:
+            # native may be a wrapper object with a handle attr
+            h = int(getattr(hwnd, 'handle', hwnd))
+        WM_SETICON = 0x0080
+        ICON_BIG, ICON_SMALL = 1, 0
+        SendMessageW = user32.SendMessageW
+        if big:
+            SendMessageW(h, WM_SETICON, ICON_BIG, big)
+            SendMessageW(h, WM_SETICON, ICON_SMALL, small or big)
+        # also set class icons (Task Manager reads these for some views)
+        try:
+            SetClassLongPtrW = user32.SetClassLongPtrW
+            GCLP_HICON = -14
+            GCLP_HICONSM = -34
+            if big:
+                SetClassLongPtrW(h, GCLP_HICON, big)
+            if small or big:
+                SetClassLongPtrW(h, GCLP_HICONSM, small or big)
+        except Exception:
+            pass
+        return True
+    except Exception:
+        return False
+
+def _set_app_id():
+    try:
+        import ctypes
+        shell32 = ctypes.WinDLL('shell32', use_last_error=True)
+        shell32.SetCurrentProcessExplicitAppUserModelID.argtypes = [ctypes.c_wchar_p]
+        shell32.SetCurrentProcessExplicitAppUserModelID('Endorphine.NovaIDE.1')
+    except Exception:
+        pass
+
 def main():
     import backend.server as server
     url = f'http://127.0.0.1:{PORT}/'
@@ -35,9 +120,13 @@ def main():
         except KeyboardInterrupt:
             pass
         return
+    _set_app_id()
     try:
         import webview
-        window = webview.create_window('Nova IDE', url, width=1440, height=900, min_size=(900, 540))
+        _api = _Api()
+        window = webview.create_window('Nova IDE', url, width=1440, height=900, min_size=(900, 540), js_api=_api)
+        _Api._win = window
+        _set_window_icon(window)
         try:
             window.events.shown += lambda: window.maximize()
         except Exception:
