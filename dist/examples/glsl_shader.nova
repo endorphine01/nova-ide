@@ -1,0 +1,52 @@
+// GLSL shaders in Nova: compile, set uniforms, render offscreen, read pixels back
+// Same GLSL source compiles on a real GL context when a window exists.
+public class ShaderDemo {
+    public static void main(String[] args) {
+        Glfw.init();
+        var window = Glfw.createWindow(320, 240, "Nova GLSL");
+        Glfw.makeContextCurrent(window);
+        print("backend:", window.backend);
+
+        string vs = "#version 330 core\n" +
+            "layout(location = 0) in vec3 aPos;\n" +
+            "out vec2 vUv;\n" +
+            "void main() { vUv = aPos.xy * 0.5 + 0.5; gl_Position = vec4(aPos, 1.0); }";
+        string fs = "#version 330 core\n" +
+            "out vec4 fragColor;\n" +
+            "in vec2 vUv;\n" +
+            "uniform vec3 colorA;\n" +
+            "uniform vec3 colorB;\n" +
+            "uniform float mixAmt;\n" +
+            "void main() { fragColor = vec4(mix(colorA, colorB, vUv.x * mixAmt), 1.0); }";
+
+        var shader = Shader.load(vs, fs);
+        shader.use();
+        shader.setVec3("colorA", [1.0, 0.0, 0.0]);
+        shader.setVec3("colorB", [0.0, 0.0, 1.0]);
+        shader.setFloat("mixAmt", 1.0);
+
+        // full-screen quad as two triangles via TRIANGLES soup:
+        // (two triangles covering NDC square)
+        float[] verts = [
+            -1.0,-1.0,0.0,   1.0,-1.0,0.0,   1.0, 1.0,0.0,
+            -1.0,-1.0,0.0,   1.0, 1.0,0.0,  -1.0, 1.0,0.0
+        ];
+        int vao = Gl.glGenVertexArrays(1);
+        Gl.glBindVertexArray(vao);
+        int vbo = Gl.glGenBuffers(1);
+        Gl.glBindBuffer(Gl.ARRAY_BUFFER, vbo);
+        Gl.glBufferData(Gl.ARRAY_BUFFER, verts, Gl.STATIC_DRAW);
+        Gl.glVertexAttribPointer(0, 3, Gl.FLOAT, Gl.FALSE, 12, 0);
+        Gl.glEnableVertexAttribArray(0);
+        Gl.glViewport(0, 0, 320, 240);
+
+        Gl.glClearColor(0.0, 0.0, 0.0, 1.0);
+        Gl.glClear(Gl.COLOR_BUFFER_BIT);
+        Gl.glDrawArrays(Gl.TRIANGLES, 0, 6);
+        Glfw.swapBuffers(window);
+
+        print("left  pixel (red-ish?) :", window.readPixel(16, 120));
+        print("right pixel (blue-ish?):", window.readPixel(300, 120));
+        print("glsl OK");
+    }
+}

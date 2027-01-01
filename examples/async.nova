@@ -1,0 +1,22 @@
+// Async/await: async fn returns a Task, await runs it
+async fn fetchUser(int id) {
+    delay(10);
+    return $"user#{id}";
+}
+
+async fn compute(int n) {
+    return n * n;
+}
+
+fn main() {
+    let t = fetchUser(7);
+    print("task created (not run yet), isDone:", t.isDone);
+    let name = await t;
+    print("awaited:", name, "isDone:", t.isDone);
+
+    let results = alo(compute(3), compute(4), fetchUser(9));
+    print("alo results:", results);
+
+    print("direct .result:", compute(5).result);
+    print("async OK");
+}

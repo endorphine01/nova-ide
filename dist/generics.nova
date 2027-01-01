@@ -1,0 +1,33 @@
+// Generics: Box<T>, Pair<K,V>, generic functions identity<T>
+class Box<T> {
+    T value;
+    Box(T v) { this.value = v; }
+    T get() { return this.value; }
+    string describe() { return $"Box<{type(this.value)}>({this.value})"; }
+}
+
+class Pair<K, V> {
+    K key;
+    V val;
+    Pair(K k, V v) { this.key = k; this.val = v; }
+    fn show() { return $"{this.key} -> {this.val}"; }
+}
+
+fn identity<T>(T x) { return x; }
+fn choose<T>(bool c, T a, T b) { return c ? a : b; }
+
+fn main() {
+    let b1 = new Box<int>(42);
+    let b2 = new Box<string>("hello");
+    print(b1.get(), b2.get());
+    print(b1.describe());
+    print(identity(3.14));
+    print(choose(true, "yes", "no"));
+
+    let p = new Pair<string, int>("age", 21);
+    print(p.show());
+
+    // type arg mismatch is caught:
+    // let bad = new Box<int>("oops");  // NovaError
+    print("generics OK");
+}

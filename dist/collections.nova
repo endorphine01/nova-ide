@@ -1,0 +1,18 @@
+// Collections: lists, dicts, strings
+fn main() {
+    let xs = [3, 1, 2];
+    xs.push(4);
+    print(xs, "len", xs.length, "contains 2:", xs.contains(2), "idx of 4:", xs.indexOf(4));
+    print("pop:", xs.pop(), xs);
+    print("join:", xs.join("-"));
+
+    let m = {"name": "Nova", "version": 1};
+    m["year"] = 2026;
+    print(m["name"], m.keys(), m.values());
+    foreach (k in m) { print("key:", k, "=", m[k]); }
+
+    let s = "  Hello, Nova World  ";
+    print(s.trim().lower());
+    print(s.trim().split(","));
+    print("hello".upper(), "indexOf l:", "hello".indexOf("l"));
+}

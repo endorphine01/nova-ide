@@ -1,0 +1,57 @@
+// Mouse + keyboard callbacks in Nova.
+// Real events fire on glfw / win32-gl backends; injected events prove it headlessly.
+public class CallbackDemo {
+    public static void main(String[] args) {
+        Glfw.init();
+        var window = Glfw.createWindow(640, 480, "Nova Callbacks");
+        print("backend:", window.backend);
+        Glfw.makeContextCurrent(window);
+
+        // --- GLFW-style registration (one callback per event type; last wins) ---
+        Glfw.setKeyCallback(window, (key, action) => {
+            print("key callback:", key, action);
+            if (key == "ESCAPE" && action == "press") { Glfw.setWindowShouldClose(window, true); }
+        });
+        Glfw.setCharCallback(window, (ch, code) => print("char typed:", ch, code));
+        Glfw.setMouseButtonCallback(window, (button, action, x, y) => {
+            print("mouse button:", button, action, "at", x, y);
+        });
+        Glfw.setCursorPosCallback(window, (x, y) => {
+            print("mouse moved:", x, y);
+        });
+        Glfw.setScrollCallback(window, (dx, dy) => {
+            print("scroll:", dx, dy);
+        });
+        Glfw.setCursorEnterCallback(window, (entered) => print("cursor entered:", entered));
+        Glfw.setWindowCloseCallback(window, () => print("window close requested"));
+
+        // --- window.onX is the same registry: note scroll above OR this line, not both ---
+        // window.onScroll((dx, dy) => print("onScroll:", dx, dy));
+
+        // inject synthetic events so this demo is verifiable without a display
+        Glfw.injectMouseMove(window, 120, 45);
+        Glfw.injectMouseButton(window, "LEFT", "press");
+        Glfw.injectMouseButton(window, "LEFT", "release");
+        Glfw.injectScroll(window, 0.0, -1.0);
+        Glfw.injectKey(window, "W", "press");
+        Glfw.injectKey(window, "W", "release");
+        Glfw.injectChar(window, "w");
+        Glfw.injectKey(window, "ESCAPE", "press");
+
+        int frames = 0;
+        while (!Glfw.windowShouldClose(window)) {
+            Glfw.pollEvents();   // <-- callbacks dispatch here
+            Gl.glClearColor(0.07, 0.13, 0.17, 1.0);
+            Gl.glClear(Gl.COLOR_BUFFER_BIT);
+            Glfw.swapBuffers(window);
+            frames++;
+            if (frames >= 3) { break; }
+        }
+
+        print("polling still works - W down?", Glfw.getKey(window, "W"), " mouse:", Glfw.getMousePos(window));
+        print("mouse button polling - LEFT down?", Glfw.getMouseButton(window, "LEFT"));
+        Glfw.destroyWindow(window);
+        Glfw.terminate();
+        print("callbacks OK");
+    }
+}

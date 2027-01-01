@@ -1,0 +1,8 @@
+// Modules: import "mathlib.nova" as math
+import "mathlib.nova" as math;
+
+fn main() {
+    print(math.square(9));
+    print(math.cube(3));
+    print(math.isEven(4));
+}

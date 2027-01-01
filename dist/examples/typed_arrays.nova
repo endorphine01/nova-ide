@@ -1,0 +1,25 @@
+// Typed arrays: int[], float[], string[] - element type is checked!
+fn total(int[] xs) {
+    int s = 0;
+    foreach (x in xs) { s += x; }
+    return s;
+}
+
+fn main() {
+    int[] scores = [95, 80, 72, 88];
+    float[] prices = [1.5, 2.0, 3.25];
+    string[] names = ["Ana", "Ben", "Cid"];
+
+    print("scores:", scores, "len", scores.length);
+    print("total:", total(scores));
+    print("avg prices:", prices.reduce((a, b) => a + b, 0.0) / prices.length);
+    print(names[1]);
+
+    scores.push(100);
+    scores[0] = 99;
+    print("after push/set:", scores);
+
+    // This would be a type error (and Nova stops):
+    // scores.push("oops");   // NovaError: expected int in int[]
+    print("typed arrays OK");
+}

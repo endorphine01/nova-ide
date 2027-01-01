@@ -1,0 +1,34 @@
+// C# style: lambdas, LINQ-like list ops, pipeline |>
+fn main() {
+    let nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+    let evens = nums.filter(x => x % 2 == 0);
+    print("evens:", evens);
+
+    let doubled = nums.map(x => x * 2);
+    print("doubled:", doubled);
+
+    let total = nums.reduce((a, b) => a + b, 0);
+    print("sum:", total);
+
+    let firstBig = nums.find(x => x > 5);
+    print("first > 5:", firstBig);
+
+    print("any > 9:", nums.any(x => x > 9));
+    print("all > 0:", nums.all(x => x > 0));
+
+    let sortedDesc = [5, 1, 4, 2].sort((a, b) => b - a);
+    print("sort desc:", sortedDesc);
+
+    // pipeline: pass value as first arg to a lambda/function
+    let result = 5 |> (x => x * x) |> (x => x + 1);
+    print("pipeline:", result);
+
+    // closure
+    let multiplier = fn2(3);
+    print("closure 3*7:", multiplier(7));
+}
+
+fn fn2(f) {
+    return x => x * f;
+}

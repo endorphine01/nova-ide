@@ -1,0 +1,46 @@
+// Raw process-memory toolkit in Nova (Windows): findProcess, moduleBase,
+// readPtr / readChain pointer chains, scanMemory pattern scan, dumpMemory,
+// allocRemote / freeRemote / protectRemote. All genuine ReadProcessMemory.
+public class ProcessMemoryDemo {
+    public static void main(String[] args) {
+        int self = currentPid();
+        print("self pid:", self);
+
+        // 1) find processes (substring match on exe name, empty = all)
+        var procs = findProcess("python");
+        print("python processes found:", len(procs));
+        if (len(procs) > 0) { print("first:", procs[0]); }
+        var all = listProcesses();
+        print("total processes:", len(all));
+
+        // 2) allocate memory INSIDE this process, then read it back raw
+        long heap = allocRemote(self, 4096);
+        print("allocRemote in self -> 0x" + heap);
+        writeProcessMemory(self, heap, 424242);
+        print("read int:", readProcessMemory(self, heap, "int"));
+        print("read raw bytes:", readProcessMemory(self, heap, 8));
+
+        // 3) pointer chain: heap -> heap+0 (stored ptr) -> value
+        writeProcessMemory(self, heap, heap);
+        print("readPtr(heap+0):", readPtr(self, heap));
+        print("readChain [0,8]:", readChain(self, heap, [0, 8]));
+        print("readAtChain:", readAtChain(self, heap, [0, 8], "int"));
+
+        // 4) pattern scan: write a marker, then find it
+        writeProcessMemory(self, heap, [0xDE, 0xAD, 0xBE, 0xEF, 0x42, 0x13]);
+        var hits = scanMemory(self, heap, 4096, "DE AD ?? EF 42", 8);
+        print("scan hits:", hits);
+        var hits2 = findPattern(self, heap, 4096, [222, 173, 190], 8);
+        print("findPattern hits:", hits2);
+
+        // 5) modules of this process + hex dump
+        long base = moduleBase(self, "python");
+        print("python module base: 0x" + base);
+        var mods = listModules(self);
+        print("modules:", len(mods), "first:", mods[0]);
+        print(dumpMemory(self, heap, 32));
+
+        freeRemote(self, heap);
+        print("process memory OK");
+    }
+}

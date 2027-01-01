@@ -1,0 +1,36 @@
+// Java-style Nova: public class, private/public methods, static void main
+public class Program {
+    private int counter;
+
+    public Program(int start) {
+        this.counter = start;
+    }
+
+    public void Increment() {
+        this.counter++;
+    }
+
+    private string Describe() {
+        return $"counter = {this.counter}";
+    }
+
+    public string toString() {
+        return this.Describe();
+    }
+
+    public static void Print(String[] args) {
+        print("args:", args.length);
+        foreach (a in args) { print(" arg:", a); }
+    }
+}
+
+public class MainApp {
+    public static void main(String[] args) {
+        print("Hello from Java-style Nova!");
+        Program.Print(args);
+        Program p = new Program(10);
+        p.Increment();
+        p.Increment();
+        print(p.toString());
+    }
+}

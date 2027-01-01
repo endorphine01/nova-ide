@@ -1,0 +1,57 @@
+// GLFW + OpenGL triangle in Nova (real window when display available,
+// offscreen framebuffer + CPU GLSL otherwise — check .backend in output)
+public class GlfwDemo {
+    public static void main(String[] args) {
+        Glfw.init();
+
+        var window = Glfw.createWindow(640, 480, "Nova GLFW Window");
+        print("window backend:", window.backend);
+        Glfw.makeContextCurrent(window);
+
+        string vs = "#version 330 core\n" +
+            "layout(location = 0) in vec3 aPos;\n" +
+            "void main() { gl_Position = vec4(aPos, 1.0); }";
+        string fs = "#version 330 core\n" +
+            "out vec4 fragColor;\n" +
+            "uniform vec3 tint;\n" +
+            "void main() { fragColor = vec4(tint, 1.0); }";
+
+        var shader = Shader.load(vs, fs);
+        shader.use();
+        shader.setVec3("tint", [1.0, 0.25, 0.1]);
+
+        float[] vertices = [
+            -0.5, -0.5, 0.0,
+             0.5, -0.5, 0.0,
+             0.0,  0.5, 0.0
+        ];
+
+        int vao = Gl.glGenVertexArrays(1);
+        Gl.glBindVertexArray(vao);
+        int vbo = Gl.glGenBuffers(1);
+        Gl.glBindBuffer(Gl.ARRAY_BUFFER, vbo);
+        Gl.glBufferData(Gl.ARRAY_BUFFER, vertices, Gl.STATIC_DRAW);
+        Gl.glVertexAttribPointer(0, 3, Gl.FLOAT, Gl.FALSE, 12, 0);
+        Gl.glEnableVertexAttribArray(0);
+
+        Gl.glViewport(0, 0, 640, 480);
+
+        int frames = 0;
+        while (!Glfw.windowShouldClose(window)) {
+            Glfw.pollEvents();
+            Gl.glClearColor(0.07, 0.13, 0.17, 1.0);
+            Gl.glClear(Gl.COLOR_BUFFER_BIT);
+            Gl.glDrawArrays(Gl.TRIANGLES, 0, 3);
+            Glfw.swapBuffers(window);
+            frames++;
+            if (frames >= 3) { print("rendered 3 frames, stopping (headless-safe)"); break; }
+            if (Glfw.getKey(window, "ESCAPE")) { break; }
+        }
+
+        print("center pixel (inside triangle?):", window.readPixel(320, 240));
+        print("corner pixel  (background?)    :", window.readPixel(5, 5));
+        Glfw.destroyWindow(window);
+        Glfw.terminate();
+        print("glfw OK");
+    }
+}

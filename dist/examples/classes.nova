@@ -1,0 +1,54 @@
+// Classes: Java-style OOP, C# properties via methods, inheritance, interfaces, super
+interface Shape {
+    float area();
+}
+
+class Animal {
+    private string name;
+    protected int legs;
+
+    Animal(string n) {
+        this.name = n;
+        this.legs = 4;
+    }
+
+    public string getName() { return this.name; }
+    public string describe() { return $"{this.name} has {this.legs} legs"; }
+    public string toString() { return this.describe(); }
+}
+
+class Dog extends Animal implements Shape {
+    private float w;
+
+    Dog(string n, float weight) {
+        super(n);
+        this.w = weight;
+    }
+
+    public float area() { return this.w * 2.0; }
+
+    public string describe() {
+        return super.describe() + $" and weighs {this.w}kg";
+    }
+}
+
+class Counter {
+    static int total = 0;
+    int n;
+    Counter(int start) { this.n = start; Counter.total++; }
+    fn inc() { this.n++; }
+    fn value() { return this.n; }
+}
+
+fn main() {
+    let d = new Dog("Rex", 12.5);
+    print(d.getName());
+    print(d.describe());
+    print(d.area());
+    print(d);
+
+    let c1 = new Counter(10);
+    let c2 = new Counter(0);
+    c1.inc(); c1.inc();
+    print(c1.value(), c2.value(), "total counters:", Counter.total);
+}

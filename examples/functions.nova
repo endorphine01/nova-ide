@@ -1,0 +1,41 @@
+// Functions: typed (C++/Java), fn (C# style), default args, recursion, ref/out (C#/C++)
+fn add(int a, int b) {
+    return a + b;
+}
+
+fn greet(name, greeting = "Hello") {
+    return $"{greeting}, {name}!";
+}
+
+int fact(int n) {
+    if (n <= 1) { return 1; }
+    return n * fact(n - 1);
+}
+
+fn swap(ref a, ref b) {
+    let t = a;
+    a = b;
+    b = t;
+}
+
+fn divide(int a, int b, out q, out r) {
+    q = a / b;
+    r = a % b;
+}
+
+fn main() {
+    print(add(2, 3));
+    print(greet("Nova"));
+    print(greet("C++", "Hi"));
+    print("fact(6) =", fact(6));
+
+    let a = 1;
+    let b = 2;
+    swap(ref a, ref b);
+    print("swapped:", a, b);
+
+    int q = 0;
+    int r = 0;
+    divide(17, 5, out q, out r);
+    print("17/5 q,r =", q, r);
+}

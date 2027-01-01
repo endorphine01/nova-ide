@@ -1,0 +1,8 @@
+// Hello Nova!
+fn main() {
+    print("Hello from Nova!");
+    let name = "World";
+    let age = 21;
+    print($"Hello {name}, you are {age} years old.");
+    print("1+2 =", 1 + 2);
+}

@@ -1,0 +1,32 @@
+// GPU kernels in Nova: kernel void ... + .launch(n, buffers...)
+// Runs on the NovaGPU simulated device; same kernel source maps to CUDA/OpenCL style.
+public class GpuDemo {
+    kernel void Add(float[] a, float[] b, float[] c) {
+        int i = threadId();
+        c[i] = a[i] + b[i];
+    }
+
+    kernel void Scale(float[] xs, float k) {
+        int i = threadId();
+        xs[i] = xs[i] * k;
+    }
+
+    public static void main(String[] args) {
+        print("device:", Gpu.deviceName);
+
+        float[] ha = [1.0, 2.0, 3.0, 4.0];
+        float[] hb = [10.0, 20.0, 30.0, 40.0];
+
+        GpuBuffer da = Gpu.buffer(ha);
+        GpuBuffer db = Gpu.buffer(hb);
+        GpuBuffer dc = Gpu.buffer(4);
+
+        GpuDemo.Add.launch(4, da, db, dc);
+        print("a + b =", dc.toList());
+
+        GpuDemo.Scale.launch(4, da, 3.0);
+        print("a * 3 =", da.toList());
+
+        print("host copy:", da.copyToHost());
+    }
+}

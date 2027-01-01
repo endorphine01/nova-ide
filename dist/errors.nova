@@ -1,0 +1,25 @@
+// Errors: try/catch/finally, throw, switch
+fn safeDiv(int a, int b) {
+    if (b == 0) { throw "divide by zero!"; }
+    return a / b;
+}
+
+fn main() {
+    try {
+        print(safeDiv(10, 0));
+    } catch (e) {
+        print("caught:", e);
+    } finally {
+        print("finally always runs");
+    }
+
+    print(safeDiv(10, 2));
+
+    let grade = "A";
+    switch (grade) {
+        case "A": print("Excellent");
+        case "B": print("Good");
+            break;
+        default: print("Keep trying");
+    }
+}

@@ -1,0 +1,29 @@
+// Native interop: load a DLL and call C functions; read/write real process memory
+// Uses kernel32.dll (ships with Windows). VirtualAlloc gives a REAL address
+// that ReadProcessMemory / WriteProcessMemory can actually access.
+public class NativeDemo {
+    public static void main(String[] args) {
+        var k32 = loadLibrary("kernel32.dll");
+        print("loaded:", k32);
+
+        int pid = callNative(k32, "GetCurrentProcessId", "void->int");
+        print("current pid:", pid);
+
+        callNative(k32, "Sleep", "int->void", 1);
+        print("slept 1ms via native Sleep");
+
+        // VirtualAlloc(NULL, 4096, MEM_COMMIT=0x1000, PAGE_EXECUTE_READWRITE=0x40) -> ptr (64-bit!)
+        long addr = callNative(k32, "VirtualAlloc", "long,int,int,int->long", 0, 4096, 0x1000, 0x40);
+        print("VirtualAlloc -> 0x" + int(addr));
+
+        writeProcessMemory(pid, addr, 12345);
+        print("wrote 12345 via WriteProcessMemory");
+        print("read back:", readProcessMemory(pid, addr, "int"));
+
+        writeProcessMemory(pid, addr, [72, 101, 108, 108, 111]);
+        print("wrote 'Hello' bytes, read back:", readProcessMemory(pid, addr, 5));
+
+        callNative(k32, "VirtualFree", "long,int,int->int", addr, 0, 0x8000);
+        print("freed via VirtualFree");
+    }
+}

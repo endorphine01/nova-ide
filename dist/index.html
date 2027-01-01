@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nova IDE</title>
+<link rel="stylesheet" href="ide.css">
+</head>
+<body>
+<div id="app">
+<header id="toolbar">
+  <div class="tb-left">
+    <button class="icon-btn" title="Menu"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><rect x="2" y="3" width="12" height="1.6" rx="0.8"/><rect x="2" y="7.2" width="12" height="1.6" rx="0.8"/><rect x="2" y="11.4" width="12" height="1.6" rx="0.8"/></svg></button>
+    <div class="jb-dd proj-dd" id="projDD"><button class="project-chip" id="projBtn" title="Nova project"><span class="proj-badge">NV</span><span class="proj-name">nova-project</span><span class="chev">&#9662;</span></button><div class="jb-menu proj-menu hidden" id="projMenu"><button type="button" class="pm-item pm-first" id="pmOpen"><span class="ic"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M1.5 3.5a1 1 0 0 1 1-1h3l1.2 1.5h6.8a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" fill="currentColor"/></svg></span><span>Open…</span><span class="pm-path" id="pmPath"></span></button><button type="button" class="pm-item" id="pmClone"><span class="ic"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="4.5" cy="3.5" r="1.8"/><circle cx="4.5" cy="12.5" r="1.8"/><circle cx="11.5" cy="3.5" r="1.8"/><path d="M4.5 5.3v5.4M11.5 5.3c0 3-3.5 3.2-5.3 4"/></svg></span><span>Clone Repository…</span></button><button type="button" class="pm-item" id="pmHome"><span class="ic"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.5 7 8 2.5 13.5 7M4 6v6.5h8V6"/></svg></span><span>Nova Home</span></button><div class="pm-sep"></div><div class="pm-head">Open Projects</div><div class="pm-item pm-cur"><span class="proj-badge sm">NV</span><span class="pm-cur-txt"><span class="pm-cur-name">nova-project</span><span class="pm-cur-path" id="pmCurPath"></span><span class="pm-cur-branch"><svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="4.5" cy="3.5" r="1.8"/><circle cx="4.5" cy="12.5" r="1.8"/><circle cx="11.5" cy="3.5" r="1.8"/><path d="M4.5 5.3v5.4M11.5 5.3c0 3-3.5 3.2-5.3 4"/></svg> main</span></span><span class="pm-check">✓</span></div></div></div>
+    <span class="tb-sep"></span>
+    <button class="branch-btn" title="Branch"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="4.5" cy="3.5" r="1.8"/><circle cx="4.5" cy="12.5" r="1.8"/><circle cx="11.5" cy="3.5" r="1.8"/><path d="M4.5 5.3v5.4M11.5 5.3c0 3-3.5 3.2-5.3 4"/></svg> main <span class="chev">&#9662;</span></button>
+  </div>
+  <div class="tb-center">
+    <button id="btnNew" class="icon-btn" title="New file"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M4 1.5h5L12.5 5v9.5h-8.5z"/><path d="M9 1.5V5h3.5"/></svg></button>
+    <div class="jb-dd" id="runConfigDD"><button class="jb-dd-btn" id="runConfigBtn" type="button"><span class="ic"><svg width="12" height="12" viewBox="0 0 16 16"><path d="M4 1.5h5L12.5 5v9.5H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span><span class="jb-dd-label">Main</span><span class="jb-chev">▾</span></button><div class="jb-menu hidden" id="runConfigMenu"><button type="button" data-val="main">Main</button><button type="button" data-val="debug">Debug VM</button><button type="button" data-val="custom">Custom VM…</button></div></div>
+    <button id="btnRun" class="icon-btn run" title="Run (Shift+F10)"><svg viewBox="0 0 16 16" width="13" height="13" fill="#4caf7d"><path d="M4 2.2v11.6c0 .8.9 1.3 1.6.9l8-5.8c.6-.4.6-1.3 0-1.7l-8-5.8c-.7-.5-1.6 0-1.6.8z"/></svg></button>
+    <button id="btnDebug" class="icon-btn debug" title="Debug (Shift+F9)"><svg viewBox="0 0 16 16" width="14" height="14" fill="#e08a3c"><path d="M8 1.6c.5 0 .9.4.9.9v1h1.7l1-1.2c.3-.4.9-.4 1.2 0 .3.4.2.9-.1 1.2l-1 1.2c.9.5 1.5 1.5 1.5 2.6v1h.9c.5 0 .9.4.9.9s-.4.9-.9.9h-.9v1.1h.9c.5 0 .9.4.9.9s-.4.9-.9.9h-.9v1c0 1.1-.6 2.1-1.5 2.6l1 1.2c.3.3.4.9.1 1.2-.3.4-.9.4-1.2 0l-1-1.2H9.9v1c0 .5-.4.9-.9.9s-.9-.4-.9-.9v-1H6.4l-1 1.2c-.3.4-.9.4-1.2 0-.3-.3-.4-.9-.1-1.2l1-1.2C4.2 14.1 3.6 13.1 3.6 12v-1h-.9c-.5 0-.9-.4-.9-.9s.4-.9.9-.9h.9V9.1h-.9c-.5 0-.9-.4-.9-.9s.4-.9.9-.9h.9v-1c0-1.1.6-2.1 1.5-2.6l-1-1.2c-.3-.3-.4-.9-.1-1.2.3-.4.9-.4 1.2 0l1 1.2h1.7v-1c0-.5.4-.9.9-.9zM8 5.2c-1.7 0-3 1.2-3 2.8s1.3 2.8 3 2.8 3-1.2 3-2.8-1.3-2.8-3-2.8z"/></svg></button>
+    <button id="btnStop" class="icon-btn stop" title="Stop" disabled><svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor"><rect x="3" y="3" width="10" height="10" rx="1"/></svg></button>
+  </div>
+<div class="tb-right">
+    <div class="jb-dd" id="themeDD"><button class="jb-dd-btn" id="themeBtn" type="button"><span class="jb-dd-label">Darcula</span><span class="jb-chev">▾</span></button><div class="jb-menu hidden" id="themeMenu"><button type="button" data-val="darcula">Darcula</button><button type="button" data-val="dracula">Dracula</button><button type="button" data-val="one-dark">One Dark</button><button type="button" data-val="light">Light</button><button type="button" data-val="solarized">Solarized Dark</button><button type="button" data-val="high-contrast">High Contrast</button><button type="button" data-val="monokai">Monokai</button><button type="button" data-val="custom">Custom…</button></div></div>
+    <button id="btnThemes" class="icon-btn" title="Customize theme"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M8 1.5a6.5 6.5 0 1 0 0 13c.8 0 1.3-.5 1.3-1.2 0-.4-.2-.7-.4-1-.2-.3-.4-.6-.4-1 0-.5.4-.9.9-.9h1.9A3.2 3.2 0 0 0 14.5 8C14.5 4.5 11.6 1.5 8 1.5zM5.2 6.2a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2zm3-1.6a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2zm3 1.6a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2z"/></svg></button>
+    <button id="btnSettings" class="icon-btn" title="VM / debugger settings"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M13.4 8a5.4 5.4 0 0 0-.1-1.2l1.3-1-1.2-2.1-1.6.6a5.4 5.4 0 0 0-2-1.2L9.5.4H6.5L6.2 2.1a5.4 5.4 0 0 0-2 1.2l-1.6-.6-1.2 2.1 1.3 1a5.4 5.4 0 0 0 0 2.4l-1.3 1 1.2 2.1 1.6-.6a5.4 5.4 0 0 0 2 1.2l.3 1.7h3l.3-1.7a5.4 5.4 0 0 0 2-1.2l1.6.6 1.2-2.1-1.3-1c.06-.4.1-.8.1-1.2zM8 10.2A2.2 2.2 0 1 1 8 5.8a2.2 2.2 0 0 1 0 4.4z"/></svg></button>
+    <span class="trial-pill" title="Nova IDE">Nova</span>
+  </div>
+<select id="runConfig" class="hidden"><option value="main">Main</option><option value="debug">Debug VM</option><option value="custom">Custom VM…</option></select><select id="themeSelect" class="hidden"><option value="darcula">Darcula</option></select></header>
+<div id="debugToolbar" class="hidden">
+  <button id="btnResume" title="Resume F9">&#9654;&#10073;&#10073;</button>
+  <button id="btnPause" title="Pause">&#10073;&#10073;</button>
+  <button id="btnStepOver" title="Step Over F8">&#10548;</button>
+  <button id="btnStepInto" title="Step Into F7">&#11015;</button>
+  <button id="btnStepOut" title="Shift+F8">&#11014;</button>
+  <button id="btnStopDebug" title="Stop Shift+F5">&#9632;</button>
+  <span id="debugStatus">Paused</span>
+</div>
+<div id="workbench">
+  <nav id="leftStripe" class="stripe">
+    <button class="stripe-btn active" id="stripeProject" title="Project"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M1.5 3.5a1 1 0 0 1 1-1h3l1.2 1.5h6.8a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/></svg></button>
+    <button class="stripe-btn" title="Search"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg></button>
+    <button class="stripe-btn" title="Source Control">&#9095;</button>
+    <button class="stripe-btn" id="stripeRun" title="Run"><svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor"><path d="M4 2.2v11.6c0 .8.9 1.3 1.6.9l8-5.8c.6-.4.6-1.3 0-1.7l-8-5.8c-.7-.5-1.6 0-1.6.8z"/></svg></button>
+    <button class="stripe-btn" id="stripeDebug" title="Debug"><svg viewBox="0 0 16 16" width="14" height="14" fill="#e08a3c"><path d="M8 1.6c.5 0 .9.4.9.9v1h1.7l1-1.2c.3-.4.9-.4 1.2 0 .3.4.2.9-.1 1.2l-1 1.2c.9.5 1.5 1.5 1.5 2.6v1h.9c.5 0 .9.4.9.9s-.4.9-.9.9h-.9v1.1h.9c.5 0 .9.4.9.9s-.4.9-.9.9h-.9v1c0 1.1-.6 2.1-1.5 2.6l1 1.2c.3.3.4.9.1 1.2-.3.4-.9.4-1.2 0l-1-1.2H9.9v1c0 .5-.4.9-.9.9s-.9-.4-.9-.9v-1H6.4l-1 1.2c-.3.4-.9.4-1.2 0-.3-.3-.4-.9-.1-1.2l1-1.2C4.2 14.1 3.6 13.1 3.6 12v-1h-.9c-.5 0-.9-.4-.9-.9s.4-.9.9-.9h.9V9.1h-.9c-.5 0-.9-.4-.9-.9s.4-.9.9-.9h.9v-1c0-1.1.6-2.1 1.5-2.6l-1-1.2c-.3-.3-.4-.9-.1-1.2.3-.4.9-.4 1.2 0l1 1.2h1.7v-1c0-.5.4-.9.9-.9zM8 5.2c-1.7 0-3 1.2-3 2.8s1.3 2.8 3 2.8 3-1.2 3-2.8-1.3-2.8-3-2.8z"/></svg></button>
+    <span class="stripe-spacer"></span>
+    <button class="stripe-btn" id="stripeSettings" title="Settings"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M13.4 8a5.4 5.4 0 0 0-.1-1.2l1.3-1-1.2-2.1-1.6.6a5.4 5.4 0 0 0-2-1.2L9.5.4H6.5L6.2 2.1a5.4 5.4 0 0 0-2 1.2l-1.6-.6-1.2 2.1 1.3 1a5.4 5.4 0 0 0 0 2.4l-1.3 1 1.2 2.1 1.6-.6a5.4 5.4 0 0 0 2 1.2l.3 1.7h3l.3-1.7a5.4 5.4 0 0 0 2-1.2l1.6.6 1.2-2.1-1.3-1c.06-.4.1-.8.1-1.2zM8 10.2A2.2 2.2 0 1 1 8 5.8a2.2 2.2 0 0 1 0 4.4z"/></svg></button>
+  </nav>
+  <aside id="leftTool" class="tool-window">
+    <div class="tw-head"><span class="tw-title">Project</span><span class="tw-actions"><button id="btnCollapseAll" class="icon-btn sm" title="Collapse all">&#8722;</button></span></div>
+    <div id="projectTree" class="tree"></div>
+    <div class="tw-foot"><div class="tree-row muted"><span class="ic"><svg width="13" height="13" viewBox="0 0 16 16"><path d="M2 2.5h4L7.5 4H14v9.5H2z" fill="#8a8f98"/></svg></span> External Libraries</div><div class="tree-row muted"><span class="ic"><svg width="13" height="13" viewBox="0 0 16 16"><path d="M4 1.5h5L12.5 5v9.5H4z" fill="#8a8f98"/></svg></span> Scratches and Consoles</div></div>
+  </aside>
+  <main id="center">
+    <div id="editorTabs"></div>
+    <div id="breadcrumbs"></div>
+    <div id="editorWrap">
+      <div id="lineNumbers"></div>
+      <textarea id="editor" spellcheck="false" placeholder="// Click a file in the Project tree"></textarea>
+      <pre id="highlight" aria-hidden="true"><code id="highlightCode"></code></pre>
+    </div>
+    <div id="bottomTabs">
+      <button data-tab="run" class="active">Run</button>
+      <button data-tab="debug">Debug</button>
+      <button data-tab="problems">Problems</button>
+      <button data-tab="output">Output</button><button data-tab="console"><span class="ic"><svg width="13" height="13" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2" fill="#2b2d30" stroke="#6f737a"/><path d="M4 6l3 2-3 2M8.5 10.5H12" stroke="#56a8f5" stroke-width="1.4" fill="none"/></svg></span> Console</button><span class="con-tab-x" id="btnConsoleClose" title="Close console">&#215;</span>
+      <span class="bt-spacer"></span><span id="fileInfo"></span>
+    </div>
+    <div id="bottomArea">
+      <div id="tab-run" class="bt-pane active"><pre id="runOutput"></pre></div>
+      <div id="tab-debug" class="bt-pane">
+        <div class="debug-panes">
+          <div class="dp-col"><h4>Variables</h4><pre id="debugVars">No debug session</pre></div>
+          <div class="dp-col"><h4>Call Stack</h4><pre id="debugStack"></pre></div>
+          <div class="dp-col"><h4>Watches</h4><div id="watches"></div><div class="watch-add"><input id="watchInput" placeholder="expression"><button id="btnWatchAdd">+</button></div></div>
+          <div class="dp-col"><h4>Breakpoints</h4><pre id="debugBps"></pre></div>
+        </div>
+      </div>
+      <div id="tab-problems" class="bt-pane"><pre id="problemsList">No problems</pre></div>
+      <div id="tab-output" class="bt-pane"><pre id="outputLog"></pre></div><div id="tab-console" class="bt-pane con-pane"><pre id="consoleLog"></pre><div class="con-bar"><span class="con-prompt">nova&gt;</span><input id="consoleInput" placeholder='type Nova code, e.g. print(6*7)  —  Enter to run'><button id="btnConsoleRun" title="Run in console">&#9654;</button><button id="btnConsoleClear" title="Clear console">&#9109;</button></div></div>
+    </div>
+  </main>
+  <aside id="rightTool" class="tool-window">
+    <div class="rt-tabs"><button data-rt="structure" class="active">Structure</button><button data-rt="vm">VM</button></div>
+    <div id="rt-structure" class="rt-pane active"><div id="structureTree" class="tree"></div></div>
+    <div id="rt-vm" class="rt-pane">
+      <h4>VM parameters</h4>
+      <label>VM options <input id="vmOptions" value="-Xmx512m -Xms64m"></label>
+      <label>Heap max (MB) <input id="vmHeapMax" type="number" value="512"></label>
+      <label>Stack frames <input id="vmStack" type="number" value="256"></label>
+      <label><input id="vmTrace" type="checkbox"> Trace execution</label>
+      <label><input id="vmStrict" type="checkbox" checked> Strict types</label>
+      <label>Debug port <input id="vmPort" value="5005"></label>
+      <label>Debugger <select id="vmDebugger"><option value="nova">Nova VM</option><option value="jdwp">JDWP (Java)</option></select></label>
+      <label>Suspend on start <input id="vmSuspend" type="checkbox"></label>
+      <p class="hint">Applied to the debug launch.</p>
+    </div>
+  </aside>
+  <nav id="rightStripe" class="stripe">
+    <button class="stripe-btn active" id="stripeRight" title="Structure / VM"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><rect x="2" y="3" width="12" height="1.6" rx="0.8"/><rect x="2" y="7.2" width="12" height="1.6" rx="0.8"/><rect x="2" y="11.4" width="12" height="1.6" rx="0.8"/></svg></button>
+    <span class="stripe-spacer"></span>
+    <button class="stripe-btn" title="Notifications"><svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor"><path d="M8 1.5a.9.9 0 0 1 .9.9v.7a5 5 0 0 1 3.6 4.8c0 2 .5 2.8 1 3.3H2.5c.5-.5 1-1.3 1-3.3a5 5 0 0 1 3.6-4.8v-.7A.9.9 0 0 1 8 1.5zM6.3 12.6a1.8 1.8 0 0 0 3.4 0z"/></svg></button>
+  </nav>
+</div>
+<footer id="statusbar">
+  <span class="sb-progress"><span class="sb-spinner"></span>Discovering binary modules&#8230;</span>
+  <span id="sbBranch"><svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="4.5" cy="3.5" r="1.8"/><circle cx="4.5" cy="12.5" r="1.8"/><circle cx="11.5" cy="3.5" r="1.8"/><path d="M4.5 5.3v5.4M11.5 5.3c0 3-3.5 3.2-5.3 4"/></svg> main</span>
+  <span id="sbLnCol">Ln 1, Col 1</span>
+  <span id="sbEncoding">UTF-8</span>
+  <span id="sbIndent">Spaces: 4</span>
+  <span class="sb-chip">.venv [3.15.3]</span>
+  <span id="sbTheme">Darcula</span>
+  <span id="sbVm">VM: -Xmx512m</span>
+  <span class="sb-spacer"></span>
+  <span id="sbProblems">0 problems</span>
+  <span id="sbReady">Ready</span>
+  <span><svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor"><path d="M8 1.5a.9.9 0 0 1 .9.9v.7a5 5 0 0 1 3.6 4.8c0 2 .5 2.8 1 3.3H2.5c.5-.5 1-1.3 1-3.3a5 5 0 0 1 3.6-4.8v-.7A.9.9 0 0 1 8 1.5zM6.3 12.6a1.8 1.8 0 0 0 3.4 0z"/></svg></span><span><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M13.4 8a5.4 5.4 0 0 0-.1-1.2l1.3-1-1.2-2.1-1.6.6a5.4 5.4 0 0 0-2-1.2L9.5.4H6.5L6.2 2.1a5.4 5.4 0 0 0-2 1.2l-1.6-.6-1.2 2.1 1.3 1a5.4 5.4 0 0 0 0 2.4l-1.3 1 1.2 2.1 1.6-.6a5.4 5.4 0 0 0 2 1.2l.3 1.7h3l.3-1.7a5.4 5.4 0 0 0 2-1.2l1.6.6 1.2-2.1-1.3-1c.06-.4.1-.8.1-1.2zM8 10.2A2.2 2.2 0 1 1 8 5.8a2.2 2.2 0 0 1 0 4.4z"/></svg></span>
+</footer>
+</div>
+<div id="modalSettings" class="modal hidden"><div class="modal-box jb-dialog">
+  <div class="jb-dlg-head"><span class="ic"><svg width="12" height="12" viewBox="0 0 16 16"><path d="M3 1.5h6L13 5v9.5H3z" fill="#2b2d30" stroke="#6f737a" stroke-width="1"/><path d="M11.2 4.6 9.4 8.2l-1.8-3.6v6.8l1.8-3.6 1.8 3.6z" fill="#3574f0"/></svg></span><span>Run/Debug Configurations</span><button class="jb-x" id="btnSettingsX" title="Close">×</button></div>
+  <div class="jb-dlg-body">
+    <div class="jb-dlg-left">
+      <div class="jb-dlg-tools"><button title="Add">+</button><button title="Remove">−</button><button title="Duplicate">⧉</button></div>
+      <div class="jb-dlg-tree">
+        <div class="jb-tree-head">▾ ✦ Nova</div>
+        <div class="jb-tree-item sel"><svg width="12" height="12" viewBox="0 0 16 16"><path d="M3 1.5h6L13 5v9.5H3z" fill="#2b2d30" stroke="#6f737a" stroke-width="1"/><path d="M11.2 4.6 9.4 8.2l-1.8-3.6v6.8l1.8-3.6 1.8 3.6z" fill="#3574f0"/></svg><span>Main</span></div>
+        <div class="jb-tree-item"><svg width="12" height="12" viewBox="0 0 16 16"><path d="M3 1.5h6L13 5v9.5H3z" fill="#2b2d30" stroke="#6f737a" stroke-width="1"/><path d="M11.2 4.6 9.4 8.2l-1.8-3.6v6.8l1.8-3.6 1.8 3.6z" fill="#3574f0"/></svg><span>Debug VM</span></div>
+        <div class="jb-tree-item"><svg width="12" height="12" viewBox="0 0 16 16"><path d="M3 1.5h6L13 5v9.5H3z" fill="#2b2d30" stroke="#6f737a" stroke-width="1"/><path d="M11.2 4.6 9.4 8.2l-1.8-3.6v6.8l1.8-3.6 1.8 3.6z" fill="#3574f0"/></svg><span>Custom VM…</span></div>
+      </div>
+      <a class="jb-link" href="#" onclick="return false">Edit configuration templates…</a>
+    </div>
+    <div class="jb-dlg-right">
+      <div class="jb-row"><label>Name:</label><input id="setVmName" value="Main"></div>
+      <div class="jb-sec">VM</div>
+      <div class="jb-row"><label>VM options</label><input id="setVmOptions" placeholder="-Xmx512m -Xms64m"></div>
+      <div class="jb-row"><label>Heap max (MB)</label><input id="setVmHeap" type="number" min="16" step="16"></div>
+      <div class="jb-row"><label>Stack frames</label><input id="setVmStack" type="number" min="16" step="16"></div>
+      <div class="jb-row"><label>Debug port</label><input id="setVmPort"></div>
+      <div class="jb-row"><label>Debugger</label><div class="jb-selwrap"><select id="setVmDebugger"><option value="nova">Nova VM</option><option value="jdwp">JDWP (Java)</option></select></div></div>
+      <p class="jb-hint">Press Alt for field hints</p>
+      <div class="jb-chips">
+        <label class="jb-chip"><input id="setVmTrace" type="checkbox"> Trace execution <span class="jb-chip-x">×</span></label>
+        <label class="jb-chip"><input id="setVmStrict" type="checkbox"> Strict types <span class="jb-chip-x">×</span></label>
+        <label class="jb-chip"><input id="setVmSuspend" type="checkbox"> Suspend on start <span class="jb-chip-x">×</span></label>
+      </div>
+    </div>
+  </div>
+  <div class="jb-dlg-foot"><button class="jb-help" title="Help">?</button><span class="jb-foot-sp"></span><button id="btnSettingsRun" class="jb-btn">▶ Run</button><button id="btnSettingsOk" class="jb-btn primary">OK</button><button id="btnSettingsCancel" class="jb-btn">Cancel</button><button id="btnSettingsApply" class="jb-btn">Apply</button></div>
+</div></div>
+<div id="modalTheme" class="modal hidden"><div class="modal-box jb-dialog jb-theme"><div class="jb-dlg-head"><span class="ic"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5a6.5 6.5 0 1 0 0 13c.8 0 1.3-.5 1.3-1.2 0-.4-.2-.7-.4-1-.2-.3-.4-.6-.4-1 0-.5.4-.9.9-.9h1.9A3.2 3.2 0 0 0 14.5 8C14.5 4.5 11.6 1.5 8 1.5z"/></svg></span><span>Theme editor</span><button class="jb-x" id="btnThemeX" title="Close">×</button></div>
+  <div id="themeEditorFields"></div>
+  <div class="jb-dlg-foot"><span class="jb-foot-sp"></span><button id="btnThemeExport" class="jb-btn">Export JSON</button><button id="btnThemeCancel" class="jb-btn">Cancel</button><button id="btnThemeOk" class="jb-btn primary">Apply</button></div>
+  <div id="themeExportOut"></div>
+</div></div>
+<script src="ide.js"></script>
+<script>
+(function(){
+  function toggle(el,btn){ if(!el) return; var h=el.classList.toggle('collapsed'); if(btn) btn.classList.toggle('active',!h); }
+  var lt=document.getElementById('leftTool'), rt=document.getElementById('rightTool');
+  document.getElementById('stripeProject').onclick=function(){toggle(lt,this);};
+  document.getElementById('stripeRight').onclick=function(){toggle(rt,this);};
+  document.getElementById('stripeSettings').onclick=function(){document.getElementById('btnSettings').click();};
+  document.getElementById('stripeRun').onclick=function(){document.getElementById('btnRun').click();};
+  document.getElementById('stripeDebug').onclick=function(){document.getElementById('btnDebug').click();};
+})();
+</script>
+</body>
+</html>

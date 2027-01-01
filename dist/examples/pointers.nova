@@ -1,0 +1,21 @@
+// Pointers (C++ style, safe): &x address, *p deref, . and -> access
+class Point {
+    int x;
+    int y;
+    Point(int px, int py) { this.x = px; this.y = py; }
+    fn sum() { return this.x + this.y; }
+}
+
+fn main() {
+    let a = 10;
+    let p = &a;
+    print("a =", a, " *p =", *p);
+    *p = 99;
+    print("after *p = 99, a =", a);
+
+    let pt = new Point(3, 4);
+    let pp = &pt;
+    print(pt.sum());
+    print((*pp).y);
+    print(pp->x);
+}
