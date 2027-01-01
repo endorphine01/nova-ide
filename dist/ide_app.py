@@ -39,6 +39,23 @@ class _Api:
             try: w.minimize(); return True
             except Exception: return False
         return False
+    def open_folder(self, path=None):
+        import backend.server as server
+        chosen = (path or '')
+        if not chosen:
+            w = self._w()
+            if w is None:
+                return {'ok': False, 'error': 'No window'}
+            try:
+                import webview
+                res = w.create_file_dialog(webview.FileDialog.FOLDER)
+            except Exception as e:
+                return {'ok': False, 'error': str(e)}
+            if not res:
+                return {'ok': False, 'cancelled': True}
+            chosen = res[0] if isinstance(res, (list, tuple)) else res
+        return server.project_open(chosen)
+
     def window_maximize(self):
         w = self._w()
         if w:

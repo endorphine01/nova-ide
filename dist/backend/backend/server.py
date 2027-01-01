@@ -30,6 +30,26 @@ def project_files():
             out.append(rel)
     return sorted(out)
 
+def project_dirs():
+    out = []
+    for dirpath, dirs, files in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d not in ('__pycache__', '.git', 'node_modules')]
+        for d in dirs:
+            out.append(os.path.relpath(os.path.join(dirpath, d), ROOT).replace(chr(92), '/'))
+    return sorted(out)
+
+def project_open(path):
+    global ROOT
+    path = (path or '').strip().strip(chr(34))
+    if not path:
+        return {'ok': False, 'error': 'No folder given'}
+    path = os.path.normpath(path)
+    if not os.path.isdir(path):
+        return {'ok': False, 'error': 'Not a folder: ' + path}
+    ROOT = path
+    name = os.path.basename(path.rstrip(chr(92) + '/')) or path
+    return {'ok': True, 'root': ROOT, 'name': name, 'files': project_files(), 'dirs': project_dirs()}
+
 def run_source(src, filename, vm=None):
     interp = Interpreter()
     if vm:
@@ -426,13 +446,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
         if u.path == '/api/files':
-            return self._json({'files': project_files()})
+            return self._json({'files': project_files(), 'dirs': project_dirs(), 'root': ROOT, 'name': os.path.basename(ROOT.rstrip(chr(92) + '/')) or ROOT})
         if u.path == '/api/search':
             return self._json(search_index())
         if u.path == '/api/file':
             q = urllib.parse.parse_qs(u.query)
             rel = q.get('path', [''])[0]
-            full = self._resolve_static(rel)
+            full = _safe_root_path(rel)
+            if not (full and os.path.isfile(full)):
+                full = self._resolve_static(rel)
             if full is None:
                 return self._json({'error': 'not found'}, 404)
             try:
@@ -463,6 +485,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(file_save(body))
         if u.path == '/api/file/delete':
             return self._json(file_delete(body))
+        if u.path == '/api/project/open':
+            return self._json(project_open(body.get('path','')))
         if u.path == '/api/rpc':
             return self._json(rpc_handle(body))
         if u.path == '/api/build':

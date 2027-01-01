@@ -638,3 +638,8 @@ input[type=checkbox]{border-radius:3px !important}
 .rt-pane label:has(> input[type=checkbox]:checked){color:#d6d9de}
 /* text-first variant (Suspend on start <input>) keeps input after text, still square */
 .rt-pane label > input[type=checkbox]{flex:0 0 15px}
+
+
+/* empty project placeholder */
+.tree-empty{padding:16px 12px;text-align:center;color:var(--dim);font-size:12px;line-height:1.5}
+.tree-empty .git-btn{margin-top:10px}

@@ -15,7 +15,7 @@ function novaIcon(kind){return '<span class="ic"><span class="ms-sym">'+(NOVA_IC
 const $=(s)=>document.querySelector(s);
 const $$=(s)=>[...document.querySelectorAll(s)];
 const editor=$('#editor'), hl=$('#highlightCode'), hlPre=$('#highlight'), linesEl=$('#lineNumbers');
-const state={files:[],tabs:[],active:null,contents:{},bps:{},debug:{on:false},vm:{options:'-Xmx512m -Xms64m',heap_mb:512,stack:256,trace:false,strict:true,suspend:false,port:'5005',debugger:'nova'},theme:'darcula',customThemes:{}};
+const state={files:[],tabs:[],active:null,contents:{},bps:{},debug:{on:false},vm:{options:'-Xmx512m -Xms64m',heap_mb:512,stack:256,trace:false,strict:true,suspend:false,port:'5005',debugger:'nova'},theme:'darcula',customThemes:{},projectRoot:'',projectName:'nova-project',projectDirs:[]};
 
 // ---- themes ----
 const THEMES={
@@ -92,12 +92,15 @@ function curName(){return state.active;}
 
 // ---- project tree ----
 function buildTree(files){
- const root={name:'nova-project',dirs:{},files:[]};
+ const root={name:state.projectName||'nova-project',dirs:{},files:[]};
+ (state.projectDirs||[]).forEach(function(dp){ let node=root; dp.split('/').forEach(function(d){ if(!d)return; if(!node.dirs[d])node.dirs[d]={name:d,dirs:{},files:[]}; node=node.dirs[d]; }); });
  files.forEach(f=>{const parts=f.split('/'); let node=root;
   for(let i=0;i<parts.length-1;i++){const d=parts[i]; if(!node.dirs[d])node.dirs[d]={name:d,dirs:{},files:[]}; node=node.dirs[d];}
   node.files.push({name:parts[parts.length-1],path:f});});
  return root;
 }
+function syncProjectChip(){ var n=document.querySelector('.proj-name'); if(n)n.textContent=state.projectName||'nova-project'; var cp=document.getElementById('pmCurPath'); if(cp)cp.textContent=state.projectRoot||''; var pp=document.getElementById('pmPath'); if(pp)pp.textContent=state.projectRoot||''; var cn=document.getElementById('pmCurName'); if(cn)cn.textContent=state.projectName||'nova-project'; }
+function showEmptyProject(){ var t=document.getElementById('projectTree'); if(t&&state.files.length===0){ t.innerHTML="<div class='tree-empty'>This project folder is empty.<br><button type='button' class='git-btn' id='btnEmptyNew'>New File</button></div>"; var b=document.getElementById('btnEmptyNew'); if(b)b.onclick=function(){ var nb=document.getElementById('btnNew'); if(nb)nb.click(); }; } }
 function renderNode(node,parentPath){
  const wrap=document.createElement('div');
  Object.keys(node.dirs).sort().forEach(d=>{
@@ -118,16 +121,23 @@ function renderNode(node,parentPath){
 function renderProject(){
  const tree=$('#projectTree'); tree.innerHTML='';
  const root=buildTree(state.files);
- const frag=renderNode(root,'');
+ const frag=renderNode(root,''); showEmptyProject();
  [...frag.children].forEach(c=>tree.appendChild(c));
  const structs=[...tree.querySelectorAll('.dir')]; structs.forEach(d=>{ /* start collapsed except top-level examples handled by click */ });
  renderStructure();
 }
 async function loadFiles(){
- try{const r=await fetch('/api/files'); const j=await r.json(); state.files=j.files||[]; renderProject();
+ try{const r=await fetch('/api/files'); const j=await r.json(); state.files=j.files||[]; state.projectDirs=j.dirs||[]; if(j.root)state.projectRoot=j.root; if(j.name)state.projectName=j.name; syncProjectChip(); renderProject();
+  if(state.files.length===0){ state.tabs=[]; state.active=null; editor.value=''; highlight(); renderTabs(); renderCrumbs(); logOut('Opened empty project: '+(state.projectRoot||'')+' (0 files). Use the New File button, or paste code and press Ctrl+S to save.'); return; }
   const first=state.files.find(f=>f.endsWith('hello.nova'))||state.files.find(f=>f.endsWith('.nova'))||state.files[0];
   if(first) openFile(first);
  }catch(e){logOut('Backend not reachable. Start: python backend/server.py 8791  then open http://127.0.0.1:8791/');}
+}
+async function openProjectFolder(path){
+ var res=null;
+ try{ res=await (await fetch('/api/project/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:path})})).json(); }catch(e){ logOut('Could not open folder: '+e.message); return false; }
+ if(!res||res.ok===false){ logOut('Could not open folder: '+((res&&res.error)||'unknown error')); return false; }
+ state.files=res.files||[]; state.projectDirs=res.dirs||[]; state.projectRoot=res.root||path; state.projectName=res.name||''; state.tabs=[]; state.contents={}; state.savedContents={}; state.active=null; syncProjectChip(); renderTabs(); await loadFiles(); logOut('Opened project '+(res.name||'')+' ('+state.files.length+' files)'); try{refreshGit();}catch(e){} return true;
 }
 
 // ---- tabs / editor ----
@@ -469,9 +479,14 @@ document.addEventListener('keydown',function(e){ if(e.ctrlKey && e.code==='Backq
  document.addEventListener('click',function(){ close(); });
  menu.addEventListener('click',function(e){ e.stopPropagation(); });
  var p=document.getElementById('pmPath'), cp=document.getElementById('pmCurPath');
- function setPaths(){ var loc=location.pathname||''; var root='E:\\nova ide'; try{ var u=new URL(location.href); if(u.origin.indexOf('127.0.0.1')>=0||u.origin.indexOf('localhost')>=0){ root='E:\\nova ide'; } }catch(e){} if(cp) cp.textContent=root; if(p) p.textContent=root; }
+ function setPaths(){ if(cp)cp.textContent=state.projectRoot||''; if(p)p.textContent=state.projectRoot||''; } try{ syncProjectChip(); }catch(e){}
  setPaths();
- var openB=document.getElementById('pmOpen'); if(openB) openB.onclick=function(){ close(); if(window.pywebview && pywebview.api && pywebview.api.open_folder){ pywebview.api.open_folder(); } else if(window.showDirectoryPicker){ showDirectoryPicker().catch(function(){}); } else { logOut('Open…: choose a project folder (native file picker available in the desktop app).'); } };
+ var openB=document.getElementById('pmOpen'); if(openB) openB.onclick=function(){ close(); logOut('Choosing folder...');
+  function done(res){ if(!res||res.cancelled)return; if(res.files){ state.files=res.files; state.projectDirs=res.dirs||[]; state.projectRoot=res.root; state.projectName=res.name; state.tabs=[]; state.contents={}; state.savedContents={}; state.active=null; syncProjectChip(); renderTabs(); loadFiles().then(function(){ logOut('Opened project '+(res.name||'')+' ('+state.files.length+' files)'); try{refreshGit();}catch(e){} }); } else if(res.error){ logOut('Could not open folder: '+res.error); } }
+  if(window.pywebview && pywebview.api && pywebview.api.open_folder){ pywebview.api.open_folder().then(done).catch(function(e){ logOut('Open failed: '+e); }); }
+  else if(window.showDirectoryPicker){ showDirectoryPicker().then(function(h){ return h.resolve(); }).then(function(p){ return openProjectFolder((p&&p[0])||''); }).catch(function(){}); }
+  else { var fp=prompt('Project folder path (absolute):',''); if(fp) openProjectFolder(fp); }
+ };
  var cloneB=document.getElementById('pmClone'); if(cloneB) cloneB.onclick=function(){ close(); var url=prompt('Clone Repository — Git URL:','https://github.com/'); if(url){ logOut('Cloning '+url+' … (git clone runs in a terminal; paste the URL into your git client)'); } };
  var homeB=document.getElementById('pmHome'); if(homeB) homeB.onclick=function(){ close(); logOut('Nova Home: welcome screen (coming soon in Nova IDE).'); };
 })();
