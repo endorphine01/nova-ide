@@ -604,3 +604,19 @@ input[type=checkbox]{border-radius:3px !important}
 .tab-ctx .tab-ctx-sep{height:1px;background:#3f4247;margin:4px 6px}
 .tab-ctx .tab-ctx-key{margin-left:auto;color:#9aa0a8;font-size:11.5px}
 .tab-ctx button:hover .tab-ctx-key{color:#dbe7ff}
+
+/* ===== settings dialog fits screen: smaller + scrollable ===== */
+.modal{padding:12px}
+.modal-box.jb-dialog{display:flex;flex-direction:column;width:min(680px,94vw) !important;max-height:calc(100vh - 24px) !important;max-height:calc(100dvh - 24px) !important;min-width:0 !important}
+.modal-box.jb-dialog .jb-dlg-head{flex:0 0 auto}
+.modal-box.jb-dialog .jb-dlg-body{flex:1 1 auto;min-height:0 !important}
+.modal-box.jb-dialog .jb-dlg-left{flex:0 0 190px !important;min-height:0;overflow-y:auto}
+.modal-box.jb-dialog .jb-dlg-right{flex:1 1 auto;min-width:0;min-height:0;overflow-y:auto !important;overflow-x:hidden;scrollbar-gutter:stable;padding:10px 16px !important}
+.modal-box.jb-dialog .jb-dlg-foot{flex:0 0 auto}
+.modal-box.jb-dialog .jb-row{margin:6px 0 !important}
+.modal-box.jb-dialog .jb-sec{margin:10px 0 4px !important}
+.modal-box.jb-theme{width:min(440px,94vw) !important}
+.modal-box.jb-theme .jb-dlg-body{flex:0 1 auto}
+.modal-box.jb-theme .jb-dlg-right{overflow-y:auto !important}
+#modalSettings .jb-dlg-right::-webkit-scrollbar,#modalTheme .jb-dlg-right::-webkit-scrollbar{width:10px}
+#modalSettings .jb-dlg-right::-webkit-scrollbar-thumb,#modalTheme .jb-dlg-right::-webkit-scrollbar-thumb{background:#3f4247;border-radius:8px;border:2px solid transparent;background-clip:padding-box}
