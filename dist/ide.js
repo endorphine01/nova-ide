@@ -1,17 +1,5 @@
 
-const NOVA_ICONS={
- nova:'<svg width="13" height="13" viewBox="0 0 16 16"><path d="M3 1.5h6L13 5v9.5H3z" fill="#2b2d30" stroke="#6f737a" stroke-width="1"/><path d="M9 1.5V5h4" fill="none" stroke="#6f737a" stroke-width="1"/><path d="M11.2 4.6 9.4 8.2l-1.8-3.6v6.8l1.8-3.6 1.8 3.6z" fill="#3574f0"/></svg>',
- file:'<svg width="13" height="13" viewBox="0 0 16 16"><path d="M3 1.5h6L13 5v9.5H3z" fill="#2b2d30" stroke="#6f737a" stroke-width="1"/><path d="M9 1.5V5h4" fill="none" stroke="#6f737a" stroke-width="1"/></svg>',
- folder:'<svg width="14" height="14" viewBox="0 0 16 16"><path d="M1.5 3.5a1 1 0 0 1 1-1h3l1.2 1.5h6.8a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" fill="#8a8f98"/></svg>',
- chev:'<svg width="9" height="9" viewBox="0 0 10 10"><path d="M3.5 1.5 7 5 3.5 8.5" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>',
- py:'<svg width="13" height="13" viewBox="0 0 16 16"><rect x="3" y="1.5" width="10" height="13" rx="2" fill="#3574f0"/><path d="M5.5 5h5M5.5 8h5M5.5 11h3.2" stroke="#fff" stroke-width="1.3"/></svg>',
- js:'<svg width="13" height="13" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2" fill="#e8c832"/><path d="M5 11.2c.3.7 1 1.2 1.9 1.2 1 0 1.8-.6 1.8-1.7V7.5H7.2v1.1h.4v2c0 .5-.3.8-.7.8-.4 0-.6-.2-.8-.6zM11.6 8.3c-.2-.6-.9-1-1.7-1-1 0-1.7.6-1.7 1.4 0 1.9 3.5 1 3.5 2.2 0 .5-.5.8-1.1.8-.7 0-1.1-.4-1.3-.9l-1.1.5c.3 1.1 1.2 1.7 2.4 1.7 1.3 0 2.3-.8 2.3-2 0-2-3.5-1.2-3.5-2.3 0-.4.4-.7.9-.7.5 0 .8.3 1 .7z" fill="#222"/></svg>',
- css:'<svg width="13" height="13" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="2" fill="#2b6cb0"/><path d="M5 5.2l.9 2L5 9.2l-.9-2zM11 5.2l.9 2-.9 2-.9-2z" fill="#fff"/></svg>',
- html:'<svg width="13" height="13" viewBox="0 0 16 16"><path d="M3 1.5h10v9l-5 4-5-4z" fill="#d1652a"/><path d="M5.5 5 7 8l-1.5 3M10.5 5 9 8l1.5 3" stroke="#fff" stroke-width="1.3" fill="none"/></svg>',
- md:'<svg width="13" height="13" viewBox="0 0 16 16"><rect x="1.5" y="3" width="13" height="10" rx="2" fill="#2b2d30" stroke="#6f737a"/><path d="M4 10.5V6l2 2.4L8 6v4.5" stroke="#bcbec4" stroke-width="1.2" fill="none"/></svg>',
- json:'<svg width="13" height="13" viewBox="0 0 16 16"><path d="M5 1.5H3.2C2.5 1.5 2 2 2 2.7V5c0 .7-.5 1.2-1.2 1.2H.5v3.6h.3C1.5 9.8 2 10.3 2 11v2.3c0 .7.5 1.2 1.2 1.2H5v-3h2v3h3.8c.7 0 1.2-.5 1.2-1.2V11c0-.7.5-1.2 1.2-1.2h.3V6.2h-.3C12.5 6.2 12 5.7 12 5V2.7c0-.7-.5-1.2-1.2-1.2H7v3H5z" fill="#c9a44a" transform="scale(0.85) translate(1.2 1.2)"/></svg>',
- img:'<svg width="13" height="13" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="#2b2d30" stroke="#6f737a"/><circle cx="5" cy="6" r="1.4" fill="#e8c832"/><path d="M2 12.5 5.5 9l2 2L11 7.5l3.5 5z" fill="#3574f0"/></svg>'
-};
+const NOVA_ICONS={ nova:'description', file:'description', folder:'folder', chev:'chevron_right', py:'code', js:'code', css:'palette', html:'language', md:'article', json:'data_object', img:'image' };
 function iconForFile(p){
  const e=(p.split('.').pop()||'').toLowerCase();
  if(p.endsWith('.nova'))return 'nova';
@@ -20,7 +8,7 @@ function iconForFile(p){
  if(e==='json')return 'json'; if(['png','jpg','jpeg','gif','svg','webp','ico'].includes(e))return 'img';
  return 'file';
 }
-function novaIcon(kind){return '<span class="ic">'+(NOVA_ICONS[kind]||NOVA_ICONS.file)+'</span>';}
+function novaIcon(kind){return '<span class="ic"><span class="ms-sym">'+(NOVA_ICONS[kind]||NOVA_ICONS.file)+'</span></span>';}
 
 'use strict';
 // ===== Nova IDE (IntelliJ/PyCharm-style layout) =====
@@ -102,7 +90,7 @@ function buildTree(files){
 function renderNode(node,parentPath){
  const wrap=document.createElement('div');
  Object.keys(node.dirs).sort().forEach(d=>{
-  const li=document.createElement('div'); li.className='dir row'; li.innerHTML='<span class=\"chev-ic\">'+NOVA_ICONS.chev+'</span>'+novaIcon('folder')+'<span>'+d+'</span>'; li.dataset.dir=d;
+  const li=document.createElement('div'); li.className='dir row'; li.innerHTML='<span class="chev-ic ms-sym">expand_more</span>'+novaIcon('folder')+'<span>'+d+'</span>'; li.dataset.dir=d;
   const sub=document.createElement('ol'); sub.style.display='none';
   li.onclick=(e)=>{e.stopPropagation(); const open=sub.style.display!=='none'; sub.style.display=open?'none':'block'; li.classList.toggle('open',!open);};
   wrap.appendChild(li); wrap.appendChild(sub); renderNode(node.dirs[d],parentPath+'/'+d).querySelectorAll(':scope > *').forEach(c=>sub.appendChild(c));
@@ -134,10 +122,10 @@ async function loadFiles(){
 // ---- tabs / editor ----
 function openFile(path){
  if(state.active&&state.contents[state.active]!==undefined) state.contents[state.active]=editor.value;
- state.active=path; renderTabs(); renderProjectSelection();
+ state.active=path; renderTabs(); renderProjectSelection(); /*rpcPushOnFile*/ try{if(typeof rpcPush==='function')setTimeout(rpcPush,250);}catch(e){}
  if(path in state.contents){editor.value=state.contents[path]; highlight(); return renderStructure();}
  fetch('/api/file?path='+encodeURIComponent(path)).then(r=>r.json()).then(j=>{
-  state.contents[path]=j.content||''; editor.value=state.contents[path]; highlight(); renderStructure(); renderCrumbs();
+  state.contents[path]=j.content||''; (state.savedContents=state.savedContents||{})[path]=state.contents[path]; editor.value=state.contents[path]; highlight(); renderStructure(); renderCrumbs();
  }).catch(e=>{editor.value='// could not load '+path; highlight();});
 }
 function renderProjectSelection(){ $$('#projectTree div').forEach(d=>d.classList.toggle('selected',d.dataset.path===state.active)); }
@@ -148,8 +136,8 @@ function renderTabs(){
   const t=document.createElement('div'); t.className='tab'+(p===state.active?' active':'');
   const dirty=state.contents[p]!==undefined&&state.contents[p]!==editor.value&&p===state.active;
   t.innerHTML=novaIcon(iconForFile(p))+'<span>'+(p.split('/').pop())+'</span>'+(dirty?'<span class="dirty-dot">●</span>':'');
-  const x=document.createElement('span'); x.className='close'; x.textContent='×'; x.title='Close';
-  x.onclick=(e)=>{e.stopPropagation(); closeTab(p);};
+  const x=document.createElement('span'); x.className='close'; x.textContent='×'; x.dataset.tip='Close';
+  x.onclick=(e)=>{e.stopPropagation(); if(typeof closeTabWithPrompt==='function')closeTabWithPrompt(p); else closeTab(p);};
   t.appendChild(x); t.onclick=()=>{if(state.active!==p)openFile(p);};
   bar.appendChild(t);
  });
@@ -170,7 +158,7 @@ function renderStructure(){
 }
 
 // ---- run / debug ----
-function logOut(s){const o=$('#outputLog'); o.textContent+= (o.textContent?'\n':'')+s;}
+function logOut(s){const o=$('#outputLog'); if(!o)return; s=String(s); if(o.getAttribute('data-last')===s)return; o.setAttribute('data-last',s); o.textContent+=(o.textContent?'\n':'')+s; var L=o.textContent.split('\n'); if(L.length>200)o.textContent=L.slice(L.length-200).join('\n');}
 function showTab(name){ $$('#bottomTabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===name)); $$('.bt-pane').forEach(p=>p.classList.toggle('active',p.id==='tab-'+name)); }
 $$('#bottomTabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 function vmPayload(){return {options:state.vm.options,heap_mb:+state.vm.heap_mb,stack:+state.vm.stack,trace:state.vm.trace,strict:state.vm.strict,suspend:state.vm.suspend,port:state.vm.port,debugger:state.vm.debugger,breakpoints:state.bps};}
@@ -179,11 +167,26 @@ async function apiPost(path,body){const r=await fetch(path,{method:'POST',header
 // ---- Nova Console (bottom) ----
 function conPrint(text, cls){
  const el=$('#consoleLog'); if(!el) return;
+ const key=(cls||'c-out')+'|'+text;
+ if(el.getAttribute('data-last')===key) return;
+ el.setAttribute('data-last',key);
  const line=document.createElement('div'); line.className=cls||'c-out'; line.textContent=text;
- el.appendChild(line); el.scrollTop=el.scrollHeight;
+ el.appendChild(line);
+ while(el.children.length>500) el.removeChild(el.firstChild);
+ el.scrollTop=el.scrollHeight;
 }
 function conCommand(cmd){ conPrint(cmd,'c-cmd'); }
 function conEcho(src){ conPrint(src,'c-echo'); }
+function conClear(){ const el=$('#consoleLog'); if(el){ el.innerHTML=''; el.scrollTop=0; } }
+function restartConsoleClean(){
+ const ba=document.getElementById('bottomArea'); let h=190;
+ if(ba){ const r=ba.getBoundingClientRect(); if(r.height>40) h=Math.round(r.height); }
+ conClear();
+ if(ba){ ba.style.display='none'; }
+ setBottomVisible(true); showTab('console');
+ if(ba){ ba.style.display='flex'; ba.style.flex='0 0 '+h+'px'; ba.style.height=h+'px'; }
+ const el=$('#consoleLog'); if(el) el.scrollTop=0;
+}
 function showConsole(){ setBottomVisible(true); showTab('console'); const inp=$('#consoleInput'); if(inp) inp.focus(); }
 function conRunSource(source, filename, modeLabel){
  return apiPost('/api/run',{source:source,filename:filename}).then(j=>{
@@ -197,6 +200,7 @@ async function runProgram(){
  const src=editor.value; const name=state.active||'main.nova';
  showTab('run'); const out=$('#runOutput'); out.textContent='Running '+name+' ...\n';
  const vm=vmPayload();
+ restartConsoleClean();
  conCommand('nova run '+name+'  '+vm.options+' -Xmx'+vm.heap_mb+'m');
  conEcho(src);
  showConsole();
@@ -216,6 +220,7 @@ async function startDebug(){
  const src=editor.value; const name=state.active||'main.nova';
  showTab('debug'); $('#debugToolbar').classList.remove('hidden');
  const vm=vmPayload();
+ restartConsoleClean();
  conCommand('nova debug '+name+'  '+vm.options+' -Xmx'+vm.heap_mb+'m -agentlib:jdwp=transport=dt_socket,server=y,suspend='+(vm.suspend?'y':'n')+',address='+vm.port);
  conEcho(src);
  showConsole();
@@ -242,6 +247,7 @@ async function dbgStep(mode){
  }catch(e){$('#debugStatus').textContent='Step error: '+e; conPrint('Step error: '+e,'c-err');}
 }
 function initConsole(){
+ if(window.__novaConsoleInit) return; window.__novaConsoleInit=true;
  const inp=$('#consoleInput'); if(!inp) return;
  const runIt=()=>{
    const code=inp.value.trim(); if(!code) return;
@@ -254,24 +260,12 @@ function initConsole(){
  const b=$('#btnConsoleRun'); if(b) b.onclick=runIt;
  const cl=$('#btnConsoleClear'); if(cl) cl.onclick=()=>{ const el=$('#consoleLog'); if(el) el.innerHTML=''; };
  const cx=$('#btnConsoleClose'); if(cx) cx.onclick=(e)=>{ e.stopPropagation(); showTab('run'); };
- conPrint('Nova Console — run output and debug events appear here. Type Nova code in the prompt below.','c-sys');
 }
 
 function updateProblems(err){
  const p=$('#problemsList'); const cnt=$('#sbProblems');
  if(err){p.innerHTML='<span class="err">'+esc(err)+'</span>'; cnt.textContent='1 problem';}
  else{p.textContent='No problems'; cnt.textContent='0 problems';}
-}
-async function startDebug(){
- const src=editor.value; const name=state.active||'main.nova';
- showTab('debug'); $('#debugToolbar').classList.remove('hidden');
- const vm=vmPayload();
- $('#debugStatus').textContent='Launching VM '+vm.options+' heap='+vm.heap_mb+'MB port='+vm.port+' ...';
- state.debug.on=true;
- try{const j=await apiPost('/api/debug/start',{source:src,filename:name,vm:vm,breakpoints:state.bps});
-  renderDebugOutput(j); applySnapshot(j.snapshot);
-  $('#debugStatus').textContent=j.error?('Error: '+j.error):'Paused (VM '+vm.options+')';
- }catch(e){$('#debugStatus').textContent='Debug backend error: '+e;}
 }
 function renderDebugOutput(j){
  const o=$('#runOutput');
@@ -395,7 +389,7 @@ document.addEventListener('keydown',(e)=>{
  if(e.key==='F8'){e.preventDefault(); dbgStep('over');}
  if(e.key==='F7'){e.preventDefault(); dbgStep('into');}
  if(e.shiftKey&&e.key==='F5'){e.preventDefault(); startDebug();}
- if(e.key==='s'&&(e.ctrlKey||e.metaKey)){e.preventDefault(); logOut('Saved '+curName()+' (in-memory; backend save not wired)');}
+ if(e.key==='s'&&(e.ctrlKey||e.metaKey)){e.preventDefault(); if(state.active)saveTabFile(state.active);}
 });
 
 
@@ -433,6 +427,7 @@ initJBDropdown('themeBtn','themeMenu','themeSelect');
 
 // ---- init ----
 (function init(){
+ if(window.__novaBooted) return; window.__novaBooted=true;
  try{const vm=JSON.parse(localStorage.getItem('novaVm')||'null'); if(vm)state.vm=Object.assign(state.vm,vm);}catch(e){}
  try{const ct=JSON.parse(localStorage.getItem('novaCustomTheme')||'null'); if(ct)state.customThemes.custom=ct;}catch(e){}
  writeVmToUI();
@@ -471,3 +466,489 @@ document.addEventListener('keydown',function(e){ if(e.ctrlKey && e.code==='Backq
  var homeB=document.getElementById('pmHome'); if(homeB) homeB.onclick=function(){ close(); logOut('Nova Home: welcome screen (coming soon in Nova IDE).'); };
 })();
 
+
+// ---- Git tool window ----
+let gitState={repo:false,branch:'',files:[],log:[],branches:[],remote:'',ahead:0,behind:0};
+function gitBadge(f){ var c=f.x==='?'?'?':(f.y&&f.y!==' '&&f.y!=='?'?f.y:(f.x==='A'?'A':(f.x==='U'||f.y==='U'?'U':(f.x||'M')))); return '<span class="git-badge gb-'+c+'">'+c+'</span>'; }
+function gitIgnored(p){ return /(^|\/)\.git\//.test(p) || p==='dist/NovaIDE.exe' || /^(build|dist)\//.test(p); }
+function gitVisibleFiles(){ return (gitState.files||[]).filter(function(f){ return !gitIgnored(f.path); }); }
+async function gitApi(body){ var r=await fetch('/api/git',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}); return r.json(); }
+function gitLogPrint(s,cls){
+ var el=document.getElementById('gitLogOut'); if(!el) return;
+ s=String(s);
+ if(el.getAttribute('data-last')===s) return;
+ el.setAttribute('data-last',s);
+ el.textContent += s+'\n';
+ var lines=el.textContent.split('\n');
+ if(lines.length>400) el.textContent=lines.slice(lines.length-400).join('\n');
+ el.scrollTop=el.scrollHeight;
+}
+function setLeftTool(which){
+ var p=document.getElementById('leftTool'), g=document.getElementById('gitTool');
+ if(!p||!g) return;
+ var showGit = (which==='git');
+ p.classList.toggle('hidden-pane', showGit);
+ g.classList.toggle('hidden-pane', !showGit);
+ var sp=document.getElementById('stripeProject'), sg=document.getElementById('stripeGit');
+ if(sp) sp.classList.toggle('active', !showGit); if(sg) sg.classList.toggle('active', showGit);
+}
+function renderGit(){
+ var body=document.getElementById('gitBody'); if(!body) return;
+ if(!gitState.repo){
+   body.innerHTML='<div class="git-empty"><div class="big">No Git repository</div>This project is not under Git yet.<br><button class="git-btn" id="btnGitInit2">Create Git Repository</button></div>';
+   var b=document.getElementById('btnGitInit2'); if(b) b.onclick=function(e){ e.stopPropagation(); gitInit(); };
+   return;
+ }
+ var files=gitVisibleFiles();
+ var staged=files.filter(function(f){return f.x!==' '&&f.x!=='?';});
+ var unstaged=files.filter(function(f){return f.x==='?'||(f.y&&f.y!==' ');});
+ var html='';
+ html+='<div class="git-sec">Branch</div>';
+ html+='<div class="git-branch-row cur">'+esc(gitState.branch||'(detached)')+(gitState.remote?' <span class="gup">→ '+esc(gitState.remote)+'</span>':'');
+ if(gitState.ahead) html+=' <span class="gup">↑'+gitState.ahead+'</span>';
+ if(gitState.behind) html+=' <span class="gup">↓'+gitState.behind+'</span>';
+ html+='</div>';
+ (gitState.branches||[]).forEach(function(br){ if(br.name!==gitState.branch) html+='<div class="git-branch-row" data-br="'+esc(br.name)+'">⎇ '+esc(br.name)+(br.upstream?' <span class="gup">'+esc(br.upstream)+'</span>':'')+'</div>'; });
+ html+='<div class="git-tools"><button class="git-btn ghost" id="btnGitFetch">Fetch</button><button class="git-btn ghost" id="btnGitPull">Pull</button><button class="git-btn" id="btnGitPush">Push</button></div>';
+ function fileRows(list, stagedFlag){
+   if(!list.length) return '<div class="git-row" style="cursor:default;color:#6f737a">Nothing here</div>';
+   return list.map(function(f){ return '<div class="git-row" data-path="'+esc(f.path)+'" data-staged="'+(stagedFlag?'1':'0')+'">'+gitBadge(f)+'<span class="gpath">'+esc(f.path)+'</span><button class="gact" data-act="'+(stagedFlag?'reset':'add')+'">'+(stagedFlag?'Unstage':'Stage')+'</button><button class="gact" data-act="diff">Diff</button></div>'; }).join('');
+ }
+ html+='<div class="git-sec">Changes ('+unstaged.length+')</div>'+fileRows(unstaged,false);
+ html+='<div class="git-sec">Staged ('+staged.length+')</div>'+fileRows(staged,true);
+ html+='<div class="git-sec">Commit</div><div class="git-commit-box"><textarea id="gitMsg" placeholder="Commit message…"></textarea><label class="git-check"><input type="checkbox" id="gitAddAll" checked> Stage all files before commit</label><button class="git-btn" id="btnGitCommit">Commit</button></div>';
+ html+='<div id="gitDiffBox"></div>';
+ html+='<div class="git-sec">Recent commits</div>';
+ if(gitState.log&&gitState.log.length) html+=gitState.log.slice(0,15).map(function(l){return '<div class="git-log-row"><span class="gh">'+esc(l.hash)+'</span>'+esc(l.msg)+'</div>';}).join(''); else html+='<div class="git-log-row">No commits yet</div>';
+ body.innerHTML=html;
+ body.querySelectorAll('.git-row[data-path]').forEach(function(row){
+   row.onclick=function(e){
+     var actBtn=e.target.closest('[data-act]');
+     var path=row.dataset.path;
+     if(actBtn){ e.stopPropagation(); gitFileAction(actBtn.dataset.act, path, row.dataset.staged==='1'); return; }
+     openFile(path);
+   };
+ });
+ body.querySelectorAll('.git-branch-row[data-br]').forEach(function(el){ el.onclick=function(){ gitCheckout(el.dataset.br); }; });
+ var bc=document.getElementById('btnGitCommit'); if(bc) bc.onclick=gitCommit;
+ var bp=document.getElementById('btnGitPush'); if(bp) bp.onclick=function(){ gitRemote('push'); };
+ var bl=document.getElementById('btnGitPull'); if(bl) bl.onclick=function(){ gitRemote('pull'); };
+ var bf=document.getElementById('btnGitFetch'); if(bf) bf.onclick=function(){ gitRemote('fetch'); };
+}
+async function refreshGit(force){
+ if(window.__gitRefreshPromise && !force) return window.__gitRefreshPromise;
+ var now=Date.now();
+ if(!force && window.__gitRefreshAt && (now-window.__gitRefreshAt)<600) return;
+ window.__gitRefreshAt=now;
+ window.__gitRefreshPromise=(async function(){
+  try{ var j=await gitApi({action:'status'}); gitState=Object.assign(gitState,j); renderGit(); decorateTreeGit(); updateBranchUI(); }
+  catch(e){ var b=document.getElementById('gitBody'); if(b) b.innerHTML='<div class="git-empty">Git backend unavailable: '+esc(''+e)+'</div>'; }
+  finally{ window.__gitRefreshPromise=null; }
+ })();
+ return window.__gitRefreshPromise;
+}
+function updateBranchUI(){
+ var name=gitState.branch||'main';
+ var bl=document.getElementById('branchLabel'); if(bl) bl.textContent=name;
+ var sl=document.getElementById('sbBranchLabel'); if(sl) sl.textContent=name;
+}
+function decorateTreeGit(){
+ var map={}; (gitState.files||[]).forEach(function(f){ if(!gitIgnored(f.path)) map[f.path]=f; });
+ document.querySelectorAll('#projectTree .row[data-path]').forEach(function(row){
+   var f=map[row.dataset.path]; if(!f) return;
+   var nameEl=row.querySelector('span:last-child'); if(!nameEl) return;
+   var c=f.x==='?'?'U':(f.y&&f.y!==' '&&f.y!=='?'?f.y:(f.x==='A'?'A':(f.x||'M')));
+   nameEl.classList.add('st-'+c);
+   if(!row.querySelector('.git-badge')){ var b=document.createElement('span'); b.className='git-badge gb-'+c; b.textContent=c; b.style.marginLeft='6px'; row.appendChild(b); }
+ });
+}
+async function gitInit(){
+ if(window.__gitInitRunning||window.__gitInited) return;
+ window.__gitInitRunning=true;
+ gitLogPrint('$ git init','');
+ try{ var j=await gitApi({action:'init'});
+   gitLogPrint((j&&j.stdout)||(j&&j.stderr)||(j&&j.ok?'Initialized':'Failed'),'');
+   if(j&&j.ok) window.__gitInited=true;
+ }catch(e){ gitLogPrint('git init failed: '+e,''); }
+ finally{ window.__gitInitRunning=false; }
+ await refreshGit();
+}
+async function gitFileAction(act,path,staged){
+ if(act==='add'){ gitLogPrint('$ git add -- '+path,''); var j=await gitApi({action:'add',path:path}); }
+ else if(act==='reset'){ gitLogPrint('$ git reset -- '+path,''); var j=await gitApi({action:'reset',path:path}); }
+ else if(act==='diff'){ gitShowDiff(path,staged); return; }
+ else return;
+ if(j&&(j.stdout||j.stderr)) gitLogPrint((j.stdout||'')+(j.stderr||''),'');
+ await refreshGit();
+}
+async function gitShowDiff(path,staged){
+ showTab('gitlog'); setBottomVisible(true);
+ gitLogPrint('$ git diff '+(staged?'--cached ':'')+path,'');
+ var j=await gitApi({action:'diff',path:path,staged:staged});
+ var box=document.getElementById('gitDiffBox');
+ var txt=(j.stdout||j.stderr||'(no diff)');
+ if(box) box.innerHTML='<div class="git-sec">Diff — '+esc(path)+'</div><pre class="git-diff">'+esc(txt)+'</pre>';
+ gitLogPrint(txt,'');
+}
+async function gitCommit(){
+ var msg=(document.getElementById('gitMsg')||{}).value||'';
+ var addAll=(document.getElementById('gitAddAll')||{}).checked;
+ if(!msg.trim()){ gitLogPrint('Commit message required',''); return; }
+ gitLogPrint('$ git '+(addAll?'add -A && ':'')+'commit -m "'+msg+'"','');
+ var j=await gitApi({action:'commit',message:msg,add_all:!!addAll});
+ gitLogPrint((j.stdout||'')+(j.stderr||(j.ok?'Committed':'Commit failed: '+(j.error||''))),'');
+ await refreshGit();
+}
+async function gitRemote(kind){
+ gitLogPrint('$ git '+kind,''); showTab('gitlog'); setBottomVisible(true);
+ var j=await gitApi({action:kind});
+ gitLogPrint((j.stdout||'')+(j.stderr||(j.ok?'Done':'Failed: '+(j.error||''))),'');
+ await refreshGit();
+}
+async function gitCheckout(br){ gitLogPrint('$ git checkout '+br,''); var j=await gitApi({action:'checkout_branch',branch:br}); gitLogPrint((j.stdout||'')+(j.stderr||''),''); await refreshGit(); }
+(function initGit(){
+ var sg=document.getElementById('stripeGit');
+ if(sg && !sg.dataset.gitBound){ sg.dataset.gitBound='1'; sg.addEventListener('click',function(e){ e.stopPropagation(); var g=document.getElementById('gitTool'); if(!g) return; if(g.classList.contains('hidden-pane')){ setLeftTool('git'); refreshGit(true); } else setLeftTool('project'); },true); }
+ var bb=document.getElementById('branchBtn');
+ if(bb && !bb.dataset.gitBound){ bb.dataset.gitBound='1'; bb.addEventListener('click',function(e){ e.stopPropagation(); setLeftTool('git'); refreshGit(true); },true); }
+ var sp=document.getElementById('stripeProject');
+ if(sp) sp.addEventListener('click',function(){ var g=document.getElementById('gitTool'); if(g&&!g.classList.contains('hidden-pane')){ window.__novaHandled=true; setLeftTool('project'); var lt=document.getElementById('leftTool'); if(lt) lt.classList.remove('collapsed'); this.classList.add('active'); } });
+ var rf=document.getElementById('btnGitRefresh'); if(rf) rf.onclick=refreshGit;
+ var pm=document.getElementById('pmGitInit'); if(pm) pm.addEventListener('click',function(e){ e.stopPropagation(); e.preventDefault(); var m=document.getElementById('projMenu'); if(m) m.classList.add('hidden'); setLeftTool('git'); gitInit(); },true);
+ refreshGit();
+})();
+
+
+// ---- macOS window buttons ----
+(function initMacBtns(){
+ function api(){ return (window.pywebview && window.pywebview.api) ? window.pywebview.api : null; }
+ function call(m){ var a=api(); if(a && typeof a[m]==='function'){ try{ a[m](); return true; }catch(e){} } return false; }
+ var c=document.getElementById('macClose'), mn=document.getElementById('macMin'), mx=document.getElementById('macMax');
+ if(c) c.onclick=function(){ if(!call('window_close')){ if(window.close) window.close(); } };
+ if(mn) mn.onclick=function(){ call('window_minimize'); };
+ if(mx) mx.onclick=function(){ call('window_maximize'); };
+})();
+
+// ---- component resizing (drag handles) ----
+(function initResize(){
+ function clamp(n,a,b){return Math.max(a,Math.min(b,n));}
+ function load(k,d){try{var v=+localStorage.getItem(k);return v>0?v:d;}catch(e){return d;}}
+ function save(k,v){try{localStorage.setItem(k,String(Math.round(v)));}catch(e){}}
+ function applyLeft(w){ var l=document.getElementById('leftTool'),g=document.getElementById('gitTool'); var x=clamp(w,170,560);
+   [l,g].forEach(function(el){ if(el&&!el.classList.contains('hidden-pane')){ el.style.flexBasis=x+'px'; el.style.width=x+'px'; }});
+   if(l){l.style.flexBasis=x+'px';l.style.width=x+'px';} if(g){g.style.flexBasis=x+'px';g.style.width=x+'px';} }
+ function applyRight(w){ var r=document.getElementById('rightTool'); var x=clamp(w,180,560); if(r){r.style.flexBasis=x+'px';r.style.width=x+'px';} }
+ function applyBottom(hgt){ var b=document.getElementById('bottomArea'); var main=document.getElementById('center'); var maxH=main?Math.max(120,main.clientHeight-140):600; var x=clamp(hgt,90,maxH); if(b){b.style.flex='0 0 '+x+'px';b.style.height=x+'px';b.style.flexBasis=x+'px';} }
+ // restore
+ applyLeft(load('novaLeftW',272)); applyRight(load('novaRightW',284)); applyBottom(load('novaBottomH',190));
+ function drag(handle, mode, onMove, done){
+   if(!handle) return;
+   handle.addEventListener('mousedown',function(e){
+     e.preventDefault(); handle.classList.add('drag');
+     document.body.classList.add('rz-active'); document.body.classList.add(mode==='col'?'rz-active-col':'rz-active-row');
+     var sx=e.clientX, sy=e.clientY;
+     function mv(ev){
+       if(mode==='col-left') onMove(ev.clientX-sx);
+       else if(mode==='col-right') onMove(sx-ev.clientX);
+       else if(mode==='row') onMove(sy-ev.clientY);
+     }
+     function up(){ document.removeEventListener('mousemove',mv); document.removeEventListener('mouseup',up); handle.classList.remove('drag'); document.body.classList.remove('rz-active','rz-active-col','rz-active-row'); done&&done(); }
+     document.addEventListener('mousemove',mv); document.addEventListener('mouseup',up);
+   });
+ }
+ var l=document.getElementById('leftTool'), l2=document.getElementById('resizeLeft');
+ drag(l2,'col-left',function(dx){ applyLeft(load('novaLeftW',272)+dx); },function(){ var el=document.getElementById('leftTool'); if(el) save('novaLeftW',el.getBoundingClientRect().width); });
+ var l22=document.getElementById('resizeLeft2');
+ drag(l22,'col-left',function(dx){ applyLeft(load('novaLeftW',272)+dx); },function(){ var el=document.getElementById('gitTool'); if(el&&!el.classList.contains('hidden-pane')) save('novaLeftW',el.getBoundingClientRect().width); else { var a=document.getElementById('leftTool'); if(a) save('novaLeftW',a.getBoundingClientRect().width);} });
+ var rEl=document.getElementById('rightTool');
+ drag(document.getElementById('resizeRight'),'col-right',function(dx){ applyRight(load('novaRightW',284)+dx); },function(){ if(rEl) save('novaRightW',rEl.getBoundingClientRect().width); });
+ drag(document.getElementById('resizeBottom'),'row',function(dy){ applyBottom(load('novaBottomH',190)+dy); },function(){ var b=document.getElementById('bottomArea'); if(b) save('novaBottomH',b.getBoundingClientRect().height); });
+ // double-click to reset
+ [['resizeLeft','novaLeftW',272],['resizeLeft2','novaLeftW',272],['resizeRight','novaRightW',284],['resizeBottom','novaBottomH',190]].forEach(function(t){
+   var el=document.getElementById(t[0]); if(!el) return;
+   el.addEventListener('dblclick',function(){ save(t[1],t[2]); if(t[0]==='resizeBottom') applyBottom(t[2]); else if(t[0]==='resizeRight') applyRight(t[2]); else applyLeft(t[2]); });
+ });
+})();
+// ---- Search Everywhere popup ----
+(function initSearchEverywhere(){
+ var popup=document.getElementById('searchPopup'); if(!popup) return;
+ var input=document.getElementById('seInput'), resBox=document.getElementById('seResults');
+ var hint=document.getElementById('seHint'), cmdHint=document.getElementById('seCmdHint');
+ var footPath=document.getElementById('seFootPath');
+ var btn=document.getElementById('stripeSearch');
+ var idx=null, mode='all', selIdx=0, rows=[];
+ var actions=[
+  {name:'Run', sub:'Run current file', run:function(){ if(typeof runProgram==='function') runProgram(); }},
+  {name:'Debug', sub:'Debug current file', run:function(){ if(typeof startDebug==='function') startDebug(); }},
+  {name:'New File', sub:'Create a new file', run:function(){ var b=document.getElementById('btnNew'); if(b) b.click(); }},
+  {name:'Toggle Console', sub:'Toggle bottom console', run:function(){ if(typeof toggleBottomTo==='function') toggleBottomTo('console'); }},
+  {name:'Open Settings', sub:'VM / debugger settings', run:function(){ var b=document.getElementById('btnSettings'); if(b) b.click(); }}
+ ];
+ function escH(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+ function fileIcon(p){ if(typeof novaIcon==='function') return novaIcon(iconForFile(p)); return '<span class="ms-sym">description</span>'; }
+ function score(q,name){ if(!q) return 1; q=q.toLowerCase(); name=String(name).toLowerCase(); if(name===q) return 100; if(name.indexOf(q)===0) return 80; var parts=name.split(/[^a-z0-9]+/).filter(Boolean); var s=0; for(var i=0;i<parts.length;i++){ if(parts[i].indexOf(q)===0) s+=20; } if(name.indexOf(q)>=0) s+=Math.max(1,20-name.indexOf(q)); var qi=0; for(var j=0;j<name.length&&qi<q.length;j++){ if(name[j]===q[qi]) qi++; } if(qi===q.length) s+=5; return s; }
+ function buildRows(q){
+   var out=[]; if(!idx) return out;
+   function push(kind,name,sub,iconFn,path,act){ var sc=score(q,name)+(q?score(q,sub||''):0); if(q&&sc<=0&&name.toLowerCase().indexOf(q.toLowerCase())<0) return; out.push({kind:kind,name:name,sub:sub||'',icon:iconFn,path:path||'',act:act||null,score:sc}); }
+   var wantAll=(mode==='all');
+   if(wantAll||mode==='classes'){ (idx.classes||[]).forEach(function(c){ push('class',c.name,c.file,function(){return '<span class="ms-sym">class</span>';},c.file); }); }
+   if(wantAll||mode==='files'){ (idx.files||[]).forEach(function(f){ push('file',f.split('/').pop(),f,function(){return fileIcon(f);},f); }); }
+   if(wantAll||mode==='symbols'){ (idx.symbols||[]).forEach(function(sy){ push('symbol',sy.name,sy.file,function(){return '<span class="ms-sym">functions</span>';},sy.file); }); }
+   if(wantAll||mode==='actions'){ actions.forEach(function(a){ push('action',a.name,a.sub,function(){return '<span class="ms-sym">bolt</span>';},'',a); }); }
+   out.sort(function(a,b){return b.score-a.score;}); return out.slice(0,120);
+ }
+ function textRows(q,cb){
+   if(!q){cb([]);return;}
+   var files=(state.files||[]).filter(function(f){return /\.(nova|py|js|css|html|md)$/i.test(f);}).slice(0,60);
+   var results=[]; var pending=files.length;
+   function done(){results.sort(function(a,b){return b.score-a.score;});cb(results.slice(0,120));}
+   if(!pending){cb([]);return;}
+   files.forEach(function(f){
+     var txt=(state.contents&&state.contents[f])||'';
+     var finished=false;
+     function fin(){ if(finished) return; finished=true; if(--pending<=0) done(); }
+     function handle(t){ var lines=String(t).split('\n'); for(var li=0;li<lines.length;li++){ if(lines[li].toLowerCase().indexOf(q.toLowerCase())>=0){ results.push({kind:'text',name:lines[li].trim().slice(0,90)||q,sub:f+':'+(li+1),icon:function(){return '<span class="ms-sym">text_fields</span>';},path:f,score:score(q,lines[li])}); } } fin(); }
+     if(txt){ handle(txt); } else fetch('/api/file?path='+encodeURIComponent(f)).then(function(r){return r.json();}).then(function(j){handle(j.content||'');}).catch(function(){fin();});
+   });
+ }
+ function paint(list){
+   rows=list; selIdx=0; var q=input.value||'';
+   if(!rows.length){ resBox.innerHTML='<div class="se-empty">'+(q?'No results for '+escH(q):'Type to search')+'</div>'; footPath.textContent=''; return; }
+   resBox.innerHTML=rows.map(function(r,i){ return '<div class="se-row'+(i===0?' sel':'')+'" data-i="'+i+'"><span class="se-ic">'+r.icon()+'</span><span class="se-name">'+escH(r.name)+'</span>'+(r.sub?'<span class="se-sub">'+escH(r.sub)+'</span>':'')+'</div>'; }).join('');
+   resBox.querySelectorAll('.se-row').forEach(function(el){ el.onclick=function(){ choose(+el.dataset.i); }; el.onmouseenter=function(){ select(+el.dataset.i); }; });
+   var p0=rows[0].path||''; footPath.textContent=p0?('E:\\nova ide\\'+p0.replace(/\//g,'\\')):'';
+   resBox.scrollTop=0;
+ }
+ function render(){
+   var q=input.value||''; var slash=q.charAt(0)==='/';
+   hint.classList.toggle('hidden',slash||!!q); cmdHint.classList.toggle('hidden',!slash);
+   if(mode==='text'&&q&&!slash){ textRows(q,paint); } else paint(buildRows(slash?'':q));
+ }
+ function select(i){ selIdx=Math.max(0,Math.min(rows.length-1,i)); resBox.querySelectorAll('.se-row').forEach(function(el,j){ el.classList.toggle('sel',j===selIdx); }); var r=rows[selIdx]; if(r&&r.path) footPath.textContent='E:\\nova ide\\'+r.path.replace(/\//g,'\\'); var el=resBox.querySelectorAll('.se-row')[selIdx]; if(el) el.scrollIntoView({block:'nearest'}); }
+ function choose(i){ var r=rows[i!=null?i:selIdx]; if(!r) return; closePopup(); if(r.act&&r.act.run){ r.act.run(); return; } if(r.path&&typeof openFile==='function'){ openFile(r.path); } }
+ function openPopup(){ popup.classList.remove('hidden'); if(!idx){ fetch('/api/search').then(function(r){return r.json();}).then(function(j){idx=j;render();}).catch(function(){idx={classes:[],symbols:[],files:state.files||[]};render();}); } else render(); setTimeout(function(){input.focus();input.select();},30); }
+ function closePopup(){ popup.classList.add('hidden'); }
+ if(btn) btn.onclick=function(e){ e.stopPropagation(); popup.classList.contains('hidden')?openPopup():closePopup(); };
+ popup.addEventListener('click',function(e){ e.stopPropagation(); });
+ document.addEventListener('click',function(){ closePopup(); });
+ document.querySelectorAll('#seTabs .se-tab').forEach(function(t){ t.onclick=function(){ mode=t.dataset.se; document.querySelectorAll('#seTabs .se-tab').forEach(function(x){x.classList.toggle('active',x===t);}); render(); input.focus(); }; });
+ var fbtn=document.getElementById('seFilterBtn'); if(fbtn) fbtn.onclick=function(){ input.focus(); };
+ var br=document.getElementById('seOpenRight'); if(br) br.onclick=function(){ choose(); };
+ input.addEventListener('input',render);
+ input.addEventListener('keydown',function(e){
+  if(e.key==='ArrowDown'){e.preventDefault();select(selIdx+1);}
+  else if(e.key==='ArrowUp'){e.preventDefault();select(selIdx-1);}
+  else if(e.key==='Enter'){e.preventDefault();choose();}
+  else if(e.key==='Escape'){closePopup();}
+ });
+ document.addEventListener('keydown',function(e){
+  if(e.ctrlKey&&e.altKey&&e.shiftKey&&(e.key==='E'||e.key==='e')){ e.preventDefault(); popup.classList.contains('hidden')?openPopup():closePopup(); }
+ });
+})();
+
+// ---- Build .exe / .dll ----
+async function buildExport(fmt){
+ var src=(typeof editor!=="undefined"?editor.value:""); var name=(typeof state!=="undefined"&&state.active)||"main.nova";
+ if(typeof restartConsoleClean==="function") restartConsoleClean(); else if(typeof conClear==="function") conClear();
+ if(typeof showConsole==="function") showConsole();
+ if(typeof conCommand==="function") conCommand("nova build "+name+" --"+fmt);
+ if(typeof conPrint==="function") conPrint("Building "+(fmt==="exe"?".exe (PyInstaller)":".dll (native wrapper)")+" for "+name+" ...","c-out");
+ try{
+   var r=await fetch("/api/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({source:src,filename:name,format:fmt})});
+   var j=await r.json();
+   if(j.ok){
+     if(typeof conPrint==="function") conPrint("Build succeeded: "+j.name+" ("+Math.round((j.size||0)/1024)+" KB)","c-out");
+     if(typeof conPrint==="function") conPrint("Output: "+j.path,"c-sys");
+     if(j.python&&typeof conPrint==="function") conPrint("Bundled Python: "+j.python,"c-done");
+     if(typeof logOut==="function") logOut("Built "+j.name+" -> "+j.path);
+   } else {
+     if(typeof conPrint==="function") conPrint("Build failed: "+(j.error||"unknown error"),"c-err");
+     if(j.python&&typeof conPrint==="function") conPrint("Bundled Python fallback: "+j.python,"c-done");
+   }
+ }catch(e){ if(typeof conPrint==="function") conPrint("Build error: "+e,"c-err"); }
+}
+(function initBuild(){
+ var b=document.getElementById("btnBuild"), m=document.getElementById("buildMenu");
+ if(b&&m){ b.onclick=function(e){ e.stopPropagation(); m.classList.toggle("hidden"); }; document.addEventListener("click",function(){ m.classList.add("hidden"); }); m.addEventListener("click",function(e){ e.stopPropagation(); }); }
+ var ex=document.getElementById("btnBuildExe"); if(ex) ex.onclick=function(){ if(m) m.classList.add("hidden"); buildExport("exe"); };
+ var dl=document.getElementById("btnBuildDll"); if(dl) dl.onclick=function(){ if(m) m.classList.add("hidden"); buildExport("dll"); };
+})();
+;(function initDelayedTip(){
+ if(window.__novaTipInit) return; window.__novaTipInit=true;
+ var tip=document.createElement('div'); tip.id='novaTip'; document.body.appendChild(tip);
+ var timer=null, cur=null;
+ function cfgName(){ try{ var el=document.getElementById('runConfigBtn'); if(el){ var l=el.querySelector('.jb-dd-label'); if(l) return l.textContent.trim(); } }catch(e){} return 'Main'; }
+ function labelFor(el){
+   var t=el.getAttribute('data-tip')||el.getAttribute('title')||'';
+   t=t.replace(/\s*\([^)]*\)\s*$/, String.fromCharCode(39)+String.fromCharCode(39)).trim();
+   if(el.id==='btnRun') t='Run '+String.fromCharCode(39)+cfgName()+String.fromCharCode(39);
+   if(el.id==='btnDebug') t='Debug '+String.fromCharCode(39)+cfgName()+String.fromCharCode(39);
+   var key=el.getAttribute('data-tip-key')||'';
+   if(!key){ var m=(el.getAttribute('title')||'').match(/\(([^)]+)\)\s*$/); if(m) key=m[1]; }
+   return {text:t,key:key};
+ }
+ function show(el){
+   var c=labelFor(el); if(!c.text) return;
+   tip.innerHTML='';
+   tip.appendChild(document.createTextNode(c.text));
+   if(c.key){ var s=document.createElement('span'); s.className='tip-key'; s.textContent=c.key; tip.appendChild(s); }
+   tip.classList.add('show');
+   var r=el.getBoundingClientRect();
+   var x=r.left+r.width/2, y=r.bottom+8;
+   tip.style.left='0px'; tip.style.top='0px';
+   var tw=tip.offsetWidth, th=tip.offsetHeight;
+   var left=Math.max(6,Math.min(window.innerWidth-tw-6, x-tw/2));
+   var top=y+th>window.innerHeight-6 ? Math.max(6, r.top-th-8) : y;
+   tip.style.left='0px'; tip.style.top='0px';
+   tip.style.left=left+'px'; tip.style.top=top+'px';
+ }
+ function hide(){ if(timer){clearTimeout(timer);timer=null;} tip.classList.remove('show'); cur=null; }
+ document.addEventListener('mouseover',function(e){
+   var el=e.target.closest ? e.target.closest('[data-tip],[title]') : null;
+   if(!el || el===cur) return;
+   if(cur) hide();
+   cur=el;
+   timer=setTimeout(function(){ show(el); }, 1000);
+ }, true);
+ document.addEventListener('mouseout',function(e){
+   if(cur && (!e.relatedTarget || !cur.contains(e.relatedTarget))) hide();
+ }, true);
+ document.addEventListener('click',hide,true);
+ window.addEventListener('blur',hide);
+})();
+
+// ---- Discord Rich Presence (frontend) ----
+function rpcLoad(){ try{ var c0=JSON.parse(localStorage.getItem('novaRpc')||'null'); if(c0&&c0.state==='Editing {file}'){c0.state='{file}';} return c0||{enabled:false,app_id:'',details:'Coding in Nova IDE',state:'{file}',large_key:'nova_logo',large_text:'Nova IDE',small_key:'nova_icon',small_text:'Nova language',btn1_label:'Nova on GitHub',btn1_url:'https://github.com/endorphine01/coding-language',btn2_label:'',btn2_url:''}; }catch(e){ return {}; } }
+function rpcSave(c){ try{ localStorage.setItem('novaRpc', JSON.stringify(c)); }catch(e){} }
+function rpcFill(){
+ var c=rpcLoad();
+ function set(id,v){ var el=document.getElementById(id); if(el) el.value=v||''; }
+ var en=document.getElementById('rpcEnabled'); if(en) en.checked=!!c.enabled;
+ set('rpcAppId',c.app_id); set('rpcDetails',c.details); set('rpcState',c.state);
+ set('rpcLargeKey',c.large_key); set('rpcLargeText',c.large_text); set('rpcSmallKey',c.small_key); set('rpcSmallText',c.small_text);
+ set('rpcBtn1Label',c.btn1_label); set('rpcBtn1Url',c.btn1_url); set('rpcBtn2Label',c.btn2_label); set('rpcBtn2Url',c.btn2_url);
+}
+function rpcRead(){
+ function get(id){ var el=document.getElementById(id); return el?el.value.trim():''; }
+ var en=document.getElementById('rpcEnabled');
+ return {enabled: en?en.checked:false, app_id:get('rpcAppId'), details:get('rpcDetails'), state:get('rpcState'), large_key:get('rpcLargeKey'), large_text:get('rpcLargeText'), small_key:get('rpcSmallKey'), small_text:get('rpcSmallText'), btn1_label:get('rpcBtn1Label'), btn1_url:get('rpcBtn1Url'), btn2_label:get('rpcBtn2Label'), btn2_url:get('rpcBtn2Url')};
+}
+function rpcStatus(txt){ var el=document.getElementById('rpcStatus'); if(el) el.textContent=txt||''; }
+function rpcPush(){
+ var c=rpcLoad();
+ if(!c.enabled){ fetch('/api/rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'disconnect'})}).catch(function(){}); rpcStatus('Discord RPC off'); return; }
+ var file=(window.state&&state.active)||'no file open';
+ var fname=String(file).split('/').pop().split(String.fromCharCode(92)).pop();
+ var body={app_id:c.app_id, details:c.details||'', state:(c.state||'').replace('{file}',fname), large_key:c.large_key||'', large_text:c.large_text||'', small_key:c.small_key||'', small_text:c.small_text||'', btn1_label:c.btn1_label||'', btn1_url:c.btn1_url||'', btn2_label:c.btn2_label||'', btn2_url:c.btn2_url||''};
+ fetch('/api/rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(j){ rpcStatus(j.ok?'Discord RPC connected':'Discord RPC: '+(j.error||'failed')); }).catch(function(e){ rpcStatus('Discord RPC backend error: '+e); });
+}
+function rpcApplyFromSettings(){ var c=rpcRead(); rpcSave(c); rpcPush(); }
+(function initRpc(){
+ rpcFill();
+ var ok=document.getElementById('btnSettingsOk'); if(ok){ ok.addEventListener('click',function(){ rpcApplyFromSettings(); }); }
+ var ap=document.getElementById('btnSettingsApply'); if(ap){ ap.onclick=function(){ rpcApplyFromSettings(); }; }
+ setInterval(function(){ if(rpcLoad().enabled) rpcPush(); }, 15000);
+ rpcPush();
+})();
+
+
+// ---- tab right-click menu: Save / Close / Delete ----
+function tabIsDirty(p){ if(!state.savedContents) return false; if(state.contents[p]===undefined) return false; var cur=(p===state.active)?editor.value:state.contents[p]; return (state.savedContents[p]||'')!==cur; }
+function saveTabFile(p){
+  if(!p) return Promise.resolve(false);
+  if(p===state.active) state.contents[p]=editor.value;
+  var content=state.contents[p]||'';
+  return fetch('/api/file/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:p,content:content})})
+    .then(function(r){return r.json();})
+    .then(function(j){
+      if(j&&j.ok){
+        if(!state.savedContents) state.savedContents={};
+        state.savedContents[p]=content;
+        if(!state.files.includes(p)) state.files.push(p);
+        renderTabs(); renderProject();
+        try{logOut('Saved '+p);}catch(e){}
+        return true;
+      }
+      logOut('Save failed: '+((j&&j.error)||'unknown error')); return false;
+    })
+    .catch(function(e){ logOut('Save failed: '+e); return false; });
+}
+function deleteTabFile(p){
+  if(!p) return;
+  var name=p.split('/').pop();
+  if(!confirm('Delete "'+name+'" from disk?\n\n'+p+'\n\nThis cannot be undone.')) return;
+  fetch('/api/file/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:p})})
+    .then(function(r){return r.json();})
+    .then(function(j){
+      if(j&&j.ok){
+        delete state.contents[p];
+        if(state.savedContents) delete state.savedContents[p];
+        state.files=state.files.filter(function(f){return f!==p;});
+        logOut('Deleted '+p);
+        closeTab(p); renderTabs(); renderProject();
+        if(typeof refreshGit==='function') try{refreshGit();}catch(e){}
+      } else {
+        logOut('Delete failed: '+((j&&j.error)||'unknown error'));
+      }
+    })
+    .catch(function(e){ logOut('Delete failed: '+e); });
+}
+function closeTabWithPrompt(p){
+  if(!tabIsDirty(p)){ closeTab(p); return; }
+  var name=p.split('/').pop();
+  var choice=confirm('Save changes to "'+name+'" before closing?\n\nOK = Save and close\nCancel = Discard changes and close');
+  if(choice){ saveTabFile(p).then(function(ok){ if(ok) closeTab(p); }); }
+  else { if(state.savedContents&&state.savedContents[p]!==undefined) state.contents[p]=state.savedContents[p]; closeTab(p); }
+}
+var _tabCtxEl=null;
+function closeTabCtx(){ if(_tabCtxEl){ _tabCtxEl.remove(); _tabCtxEl=null; } }
+function showTabCtxMenu(x,y,p){
+  closeTabCtx();
+  var dirty=tabIsDirty(p);
+  var m=document.createElement('div'); m.className='tab-ctx'; m.id='tabCtxMenu';
+  var head=document.createElement('div'); head.style.cssText='padding:4px 10px 2px;color:#8b9097;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px';
+  head.textContent=p; m.appendChild(head);
+  function item(label,key,cls,fn,disabled){
+    var b=document.createElement('button'); if(cls) b.className=cls; b.disabled=!!disabled;
+    b.innerHTML='<span></span>'+(key?'<span class="tab-ctx-key"></span>':'');
+    b.firstChild.textContent=label; if(key) b.lastChild.textContent=key;
+    b.onclick=function(e){ e.stopPropagation(); closeTabCtx(); if(fn)fn(); };
+    return b;
+  }
+  var sep=document.createElement('div'); sep.className='tab-ctx-sep';
+  m.appendChild(item('Save', 'Ctrl+S', '', function(){ saveTabFile(p); }, false));
+  m.appendChild(sep);
+  m.appendChild(item('Close', '', '', function(){ closeTabWithPrompt(p); }, false));
+  m.appendChild(item('Close Others', '', '', function(){
+    var others=(state.tabs||[]).filter(function(t){return t!==p;});
+    others.forEach(function(t){ if(t===p) return; if(!tabIsDirty(t)) closeTab(t); });
+    renderTabs();
+  }, false));
+  m.appendChild(sep.cloneNode());
+  m.appendChild(item('Delete File', '', 'danger', function(){ deleteTabFile(p); }, false));
+  document.body.appendChild(m); _tabCtxEl=m;
+  var mw=m.offsetWidth||200, mh=m.offsetHeight||170;
+  m.style.left=Math.min(x, window.innerWidth-mw-8)+'px';
+  m.style.top=Math.min(y, window.innerHeight-mh-8)+'px';
+  var stop=function(e){ if(!m.contains(e.target)) closeTabCtx(); };
+  setTimeout(function(){ document.addEventListener('pointerdown',stop); },0);
+  var esc=function(e){ if(e.key==='Escape'){ closeTabCtx(); document.removeEventListener('keydown',esc); } };
+  document.addEventListener('keydown',esc);
+  m.addEventListener('pointerdown',function(e){ e.stopPropagation(); });
+}
+function initTabCtxMenu(){
+  var bar=document.getElementById('editorTabs'); if(!bar||bar.dataset.ctxBound) return; bar.dataset.ctxBound='1';
+  bar.addEventListener('contextmenu',function(e){
+    var t=e.target.closest?e.target.closest('.tab'):null; if(!t) return;
+    var path=null;
+    var tabs=bar.querySelectorAll('.tab');
+    var idx=Array.prototype.indexOf.call(tabs,t);
+    var names=[...new Set([...(state.active?[state.active]:[]),...(state.tabs||[])])];
+    path=names[idx];
+    if(!path) return;
+    e.preventDefault(); e.stopPropagation();
+    if(state.active!==path) openFile(path);
+    showTabCtxMenu(e.clientX,e.clientY,path);
+  });
+}
+initTabCtxMenu();

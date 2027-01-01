@@ -1,0 +1,516 @@
+#!/usr/bin/env python3
+"""Nova IDE backend server (stdlib http.server).
+
+Routes:
+  GET  /api/files            -> project tree (JSON, relative paths)
+  GET  /api/file?path=...    -> file contents
+POST /api/file/save       {path, content} -> write file under project
+POST /api/file/delete     {path} -> delete file under project
+  POST /api/run              {source, filename, args}  -> {output, error}
+  POST /api/debug/start      {source, filename, vm:{...}, breakpoints:{file:[lines]}} -> session
+  POST /api/debug/step       {mode: over|into|out|resume|stop, vm:{...}} -> paused snapshot
+  POST /api/themes           -> list"""
+import http.server, json, os, sys, threading, urllib.parse
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) + os.sep + '..')
+from nova_lang import Interpreter, NovaError
+
+import sys as _sy
+_frozen_root = os.path.dirname(_sy.executable) if getattr(_sy,'frozen',False) else None
+ROOT = _frozen_root or (os.path.dirname(os.path.abspath(__file__)) + os.sep + '..')
+STATIC_ROOTS = [ROOT, getattr(_sy,'_MEIPASS','')]
+DEBUG = {'interp': None, 'thread': None, 'cfg': None, 'done': False}
+
+def project_files():
+    out = []
+    for dirpath, dirs, files in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d not in ('__pycache__', '.git', 'node_modules')]
+        for f in files:
+            rel = os.path.relpath(os.path.join(dirpath, f), ROOT).replace(chr(92), '/')
+            out.append(rel)
+    return sorted(out)
+
+def run_source(src, filename, vm=None):
+    interp = Interpreter()
+    if vm:
+        interp.debug_config = {"trace": vm.get('trace', False), "suspend_on_start": vm.get('suspend', False), "breakpoints": vm.get('breakpoints', {})}
+    import io, contextlib
+    buf = io.StringIO()
+    err = None
+    try:
+        with contextlib.redirect_stdout(buf):
+            interp.run_source(src, filename, call_main=True)
+    except NovaError as e:
+        err = str(e)
+    except SystemExit as e:
+        if str(e) not in ('debug stop', ''):
+            err = f'exited: {e}'
+    except Exception as e:
+        err = f'{type(e).__name__}: {e}'
+    return buf.getvalue(), err, interp
+
+import subprocess as _sp, shutil as _sh
+CREATE_NO_WINDOW = 0x08000000
+
+def _git_bin():
+    p = _sh.which('git')
+    if p: return p
+    for cand in [r'C:\Program Files\Git\cmd\git.exe', r'C:\Program Files (x86)\Git\cmd\git.exe', os.path.expanduser(r'~\AppData\Local\Programs\Git\cmd\git.exe'), os.path.expanduser(r'~\scoop\apps\git\current\cmd\git.exe')]:
+        if os.path.isfile(cand): return cand
+    return None
+
+def _git(args, timeout=30):
+    exe = _git_bin()
+    if not exe: return {'ok': False, 'error': 'git not found on this machine (install Git for Windows)'}
+    try:
+        r = _sp.run([exe] + args, cwd=ROOT, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=timeout, creationflags=0x08000000)
+        return {'ok': r.returncode == 0, 'code': r.returncode, 'stdout': r.stdout or '', 'stderr': r.stderr or ''}
+    except Exception as e:
+        return {'ok': False, 'error': str(e)}
+
+def git_is_repo():
+    r = _git(['rev-parse', '--is-inside-work-tree'])
+    return bool(r.get('ok') and r.get('stdout','').strip() == 'true')
+
+def git_status_porcelain():
+    r = _git(['status', '--porcelain', '-z', '--untracked-files=all'])
+    if not r.get('ok'): return []
+    out = []
+    parts = r['stdout'].split('\x00')
+    i = 0
+    while i < len(parts):
+        entry = parts[i]; i += 1
+        if len(entry) < 4: continue
+        xy, path = entry[:2], entry[3:]
+        if xy[0] in 'RC' and i < len(parts):
+            orig = parts[i]; i += 1
+            out.append({'x': xy[0], 'y': xy[1] if len(xy)>1 else ' ', 'path': path, 'orig': orig})
+        else:
+            out.append({'x': xy[0], 'y': xy[1] if len(xy)>1 else ' ', 'path': path})
+    return out
+
+def git_branch_info():
+    r = _git(['branch', '--show-current'])
+    cur = r.get('stdout','').strip() if r.get('ok') else ''
+    r2 = _git(['branch', '--format=%(refname:short)|%(HEAD)|%(upstream:short)'])
+    branches = []
+    if r2.get('ok'):
+        for line in r2['stdout'].splitlines():
+            if not line.strip(): continue
+            bits = line.split('|'); bits += [''] * (3 - len(bits))
+            branches.append({'name': bits[0], 'current': bits[1] == '*', 'upstream': bits[2]})
+    if cur and not any(b['name'] == cur for b in branches):
+        branches.insert(0, {'name': cur, 'current': True, 'upstream': ''})
+    return cur, branches
+
+def git_log(n=30):
+    r = _git(['log', '--oneline', '--decorate', '-n', str(int(n))])
+    if not r.get('ok'): return []
+    out = []
+    for line in r['stdout'].splitlines():
+        if not line.strip(): continue
+        parts = line.split(' ', 1)
+        out.append({'hash': parts[0], 'msg': parts[1] if len(parts) > 1 else ''})
+    return out
+
+def git_remote_url():
+    r = _git(['remote', 'get-url', 'origin'])
+    return r.get('stdout','').strip() if r.get('ok') else ''
+
+def git_status_payload():
+    if not git_is_repo():
+        return {'repo': False, 'branch': '', 'branches': [], 'files': [], 'log': [], 'remote': '', 'ahead': 0, 'behind': 0}
+    files = git_status_porcelain()
+    cur, branches = git_branch_info()
+    r = _git(['rev-list', '--left-right', '--count', '@{upstream}...HEAD'])
+    behind = ahead = 0
+    if r.get('ok') and r.get('stdout','').strip():
+        bits = r['stdout'].split()
+        try: behind, ahead = int(bits[0]), int(bits[1])
+        except Exception: pass
+    return {'repo': True, 'branch': cur, 'branches': branches, 'files': files, 'log': git_log(), 'remote': git_remote_url(), 'ahead': ahead, 'behind': behind}
+
+def git_handle(body):
+    action = (body.get('action') or '').strip()
+    path = (body.get('path') or '').strip()
+    if action == 'init':
+        if git_is_repo(): return {'ok': True, 'already': True}
+        return _git(['init'])
+    if action == 'status':
+        return git_status_payload()
+    if action == 'add':
+        if path: return _git(['add', '--', path])
+        return _git(['add', '-A'])
+    if action == 'add_all':
+        return _git(['add', '-A'])
+    if action == 'reset':
+        if path: return _git(['reset', '--', path])
+        return _git(['reset'])
+    if action == 'checkout_file':
+        return _git(['checkout', '--', path]) if path else {'ok': False, 'error': 'path required'}
+    if action == 'log':
+        return {'log': git_log(int(body.get('n', 30) or 30))}
+    if action == 'diff':
+        staged = bool(body.get('staged'))
+        if path:
+            args = ['diff', '--cached', '--', path] if staged else ['diff', '--', path]
+            r = _git(args)
+            if staged or r.get('stdout','').strip(): return r
+            return _git(['diff', '--cached', '--', path])
+        return _git(['diff', '--cached'] if staged else ['diff'])
+    if action == 'commit':
+        msg = (body.get('message') or '').strip()
+        if not msg: return {'ok': False, 'error': 'Commit message required'}
+        if body.get('add_all'): _git(['add', '-A'])
+        return _git(['commit', '-m', msg])
+    if action == 'checkout_branch':
+        name = (body.get('branch') or '').strip()
+        return _git(['checkout', name]) if name else {'ok': False, 'error': 'branch required'}
+    if action == 'create_branch':
+        name = (body.get('branch') or '').strip()
+        return _git(['checkout', '-b', name]) if name else {'ok': False, 'error': 'branch name required'}
+    if action == 'push':
+        r = _git(['push'])
+        if r.get('ok'): return r
+        cur, _b = git_branch_info()
+        if cur: return _git(['push', '-u', 'origin', cur])
+        return r
+    if action == 'pull':
+        return _git(['pull'], timeout=60)
+    if action == 'fetch':
+        return _git(['fetch', '--all'], timeout=60)
+    return {'ok': False, 'error': 'unknown git action'}
+
+
+
+def search_index():
+    out = {'classes': [], 'symbols': [], 'files': []}
+    import re as _re
+    for rel in project_files():
+        if rel.startswith(('build/', 'dist/', '.git/')) or rel.endswith(('.exe', '.ico', '.woff2', '.ttf', '.pyc')):
+            continue
+        out['files'].append(rel)
+        if not rel.lower().endswith(('.nova', '.py', '.js')):
+            continue
+        full = _resolve_static(rel) if '_resolve_static' in globals() else None
+        # resolve via ROOT fallback
+        if not full:
+            cand = os.path.join(ROOT, *rel.split('/'))
+            full = cand if os.path.isfile(cand) else None
+        if not full:
+            continue
+        try:
+            txt = open(full, encoding='utf-8', errors='ignore').read()
+        except Exception:
+            continue
+        try:
+            for m in _re.finditer(r'(?:class|interface)\s+(\w+)', txt):
+                out['classes'].append({'name': m.group(1), 'file': rel})
+            for m in _re.finditer(r'(?:fn|void|int|float|double|bool|string|long|public|private|protected)[^\n;{=]*?\b(\w+)\s*\(', txt):
+                out['symbols'].append({'name': m.group(1), 'file': rel})
+        except Exception:
+            pass
+    return out
+def build_export(body):
+    fmt = (body.get('format') or 'exe').strip().lower()
+    source = body.get('source') or ''
+    filename = body.get('filename') or 'program.nova'
+    import tempfile, shutil
+    base = os.path.splitext(os.path.basename(filename))[0] or 'program'
+    workdir = tempfile.mkdtemp(prefix='nova_build_')
+    src_path = os.path.join(workdir, base + '.nova')
+    with open(src_path, 'w', encoding='utf-8') as f: f.write(source)
+    from nova_lang.compiler import compile_to_python, compile_to_exe, compile_to_dll
+    outdir = os.path.join(ROOT, 'build_export')
+    os.makedirs(outdir, exist_ok=True)
+    try:
+        if fmt == 'exe':
+            py_out, exe, msg = compile_to_exe(src_path, os.path.join(outdir, base + '.py'))
+            if not exe:
+                return {'ok': False, 'format': fmt, 'error': msg, 'python': py_out}
+            return {'ok': True, 'format': fmt, 'name': os.path.basename(exe), 'path': exe, 'size': os.path.getsize(exe), 'python': py_out}
+        elif fmt == 'dll':
+            dll, msg = compile_to_dll(src_path, os.path.join(outdir, base + '.dll'))
+            py_out = compile_to_python(src_path, os.path.join(outdir, base + '.py'))
+            if not dll:
+                return {'ok': False, 'format': fmt, 'error': msg, 'python': py_out}
+            return {'ok': True, 'format': fmt, 'name': os.path.basename(dll), 'path': dll, 'size': os.path.getsize(dll), 'python': py_out}
+        else:
+            return {'ok': False, 'error': 'unknown format (use exe or dll)'}
+    except Exception as e:
+        return {'ok': False, 'format': fmt, 'error': str(e)}
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+# ---- Discord Rich Presence (local IPC, stdlib only) ----
+import struct, socket as _sock, time as _time, json as _json
+RPC_STATE = {'sock': None, 'app_id': None, 'start': int(_time.time()), 'last': None}
+
+class _WinPipe:
+    """Minimal client for Discord's Windows named IPC pipe (\.\pipe\discord-ipc-N)."""
+    def __init__(self, handle):
+        self.handle = handle
+    def sendall(self, data):
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        written = ctypes.c_ulong(0)
+        buf = ctypes.create_string_buffer(data, len(data))
+        if not k32.WriteFile(ctypes.c_void_p(self.handle), buf, len(data), ctypes.byref(written), None):
+            raise OSError('WriteFile failed')
+    def try_read(self):
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        avail = ctypes.c_ulong(0)
+        if k32.PeekNamedPipe(ctypes.c_void_p(self.handle), None, 0, None, ctypes.byref(avail), None) and avail.value:
+            buf = ctypes.create_string_buffer(avail.value)
+            got = ctypes.c_ulong(0)
+            if k32.ReadFile(ctypes.c_void_p(self.handle), buf, avail.value, ctypes.byref(got), None):
+                return buf.raw[:got.value]
+        return b''
+    def close(self):
+        import ctypes
+        try: ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(self.handle))
+        except Exception: pass
+
+def _rpc_open_pipe(i):
+    import ctypes
+    k32 = ctypes.windll.kernel32
+    path = '\\\\.\pipe\discord-ipc-%d' % i
+    for _attempt in range(10):
+        h = k32.CreateFileW(path, 0xC0000000, 0, None, 3, 0x80, None)
+        if h and h != ctypes.c_void_p(-1).value:
+            return _WinPipe(h)
+        err = ctypes.get_last_error()
+        if err == 231:  # ERROR_PIPE_BUSY
+            k32.WaitNamedPipeW(path, 2000)
+            continue
+        break
+    return None
+
+def _rpc_connect(app_id):
+    _rpc_close()
+    for i in range(10):
+        try:
+            if os.name == 'nt':
+                s = _rpc_open_pipe(i)
+                if not s: continue
+            else:
+                if not hasattr(_sock, 'AF_UNIX'): return False
+                path = os.path.join(os.environ.get('XDG_RUNTIME_DIR','/tmp'), 'discord-ipc-%d' % i)
+                s = _sock.socket(_sock.AF_UNIX, _sock.SOCK_STREAM)
+                s.settimeout(2)
+                s.connect(path)
+            RPC_STATE['sock'] = s
+            RPC_STATE['app_id'] = str(app_id)
+            payload = _json.dumps({'v': 1, 'client_id': str(app_id)}).encode('utf-8')
+            s.sendall(struct.pack('<II', 0, len(payload)) + payload)
+            try: s.try_read()
+            except Exception: pass
+            return True
+        except Exception:
+            try: s.close()
+            except Exception: pass
+    return False
+
+def _rpc_close():
+    s = RPC_STATE.get('sock')
+    if s:
+        try: s.close()
+        except Exception: pass
+    RPC_STATE['sock'] = None
+
+def _rpc_send_activity(activity):
+    s = RPC_STATE.get('sock')
+    if not s: return False
+    payload = _json.dumps({'cmd': 'SET_ACTIVITY', 'args': {'pid': os.getpid(), 'activity': activity}, 'nonce': 'nova-%d' % int(_time.time()*1000)}).encode('utf-8')
+    try:
+        s.sendall(struct.pack('<II', 1, len(payload)) + payload)
+        try: s.try_read()
+        except Exception: pass
+        return True
+    except Exception:
+        _rpc_close()
+        return False
+
+def rpc_handle(body):
+    action = (body.get('action') or '').strip().lower()
+    if action == 'disconnect':
+        _rpc_close()
+        return {'ok': True, 'connected': False}
+    app_id = str(body.get('app_id') or '').strip()
+    if not app_id:
+        return {'ok': False, 'error': 'Application ID required (Discord Developer Portal -> your app)' }
+    if RPC_STATE.get('sock') is None or RPC_STATE.get('app_id') != app_id:
+        if not _rpc_connect(app_id):
+            return {'ok': False, 'error': 'Discord not found (is Discord open? IPC pipes discord-ipc-0..9)' }
+        RPC_STATE['start'] = int(body.get('start') or _time.time())
+    act = {}
+    details = (body.get('details') or '').strip()
+    state = (body.get('state') or '').strip()
+    if details: act['details'] = details[:128]
+    if state: act['state'] = state[:128]
+    act['timestamps'] = {'start': int(RPC_STATE['start'])}
+    assets = {}
+    if (body.get('large_key') or '').strip(): assets['large_image'] = body['large_key'].strip()
+    if (body.get('large_text') or '').strip(): assets['large_text'] = body['large_text'].strip()[:128]
+    if (body.get('small_key') or '').strip(): assets['small_image'] = body['small_key'].strip()
+    if (body.get('small_text') or '').strip(): assets['small_text'] = body['small_text'].strip()[:128]
+    if assets: act['assets'] = assets
+    btns = []
+    for lk, uk in (('btn1_label','btn1_url'), ('btn2_label','btn2_url')):
+        lab = (body.get(lk) or '').strip(); url = (body.get(uk) or '').strip()
+        if lab and url: btns.append({'label': lab[:32], 'url': url[:512]})
+    if btns: act['buttons'] = btns
+    ok = _rpc_send_activity(act)
+    if not ok:
+        if _rpc_connect(app_id): ok = _rpc_send_activity(act)
+    return {'ok': bool(ok), 'connected': bool(ok)}
+
+
+def _safe_root_path(rel):
+    """Resolve rel inside ROOT only (never _MEIPASS); None if it escapes."""
+    rel = (rel or '').replace(chr(92), '/').lstrip('/')
+    if not rel or rel.startswith('../') or '/../' in rel or rel.endswith('/..'):
+        return None
+    cand = os.path.normpath(os.path.join(ROOT, rel))
+    base = os.path.normpath(ROOT)
+    if cand != base and not cand.startswith(base + os.sep):
+        return None
+    return cand
+
+def file_save(body):
+    full = _safe_root_path(body.get('path', ''))
+    if full is None:
+        return {'ok': False, 'error': 'Invalid path'}
+    if os.path.isdir(full):
+        return {'ok': False, 'error': 'Path is a folder'}
+    parent = os.path.dirname(full)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(full, 'w', encoding='utf-8') as fh:
+        fh.write(body.get('content', '') or '')
+    return {'ok': True, 'path': (body.get('path','') or '').replace(chr(92), '/').lstrip('/')}
+
+def file_delete(body):
+    full = _safe_root_path(body.get('path', ''))
+    if full is None:
+        return {'ok': False, 'error': 'Invalid path'}
+    if os.path.isdir(full):
+        return {'ok': False, 'error': 'Folders cannot be deleted here - delete the folder in Explorer'}
+    if not os.path.isfile(full):
+        return {'ok': False, 'error': 'File not found'}
+    os.remove(full)
+    return {'ok': True, 'path': (body.get('path','') or '').replace(chr(92), '/').lstrip('/')}
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def _json(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    def _body(self):
+        n = int(self.headers.get('Content-Length', 0) or 0)
+        return json.loads(self.rfile.read(n) or b'{}') if n else {}
+    def _resolve_static(self, rel):
+        for _sr in STATIC_ROOTS:
+            if not _sr: continue
+            cand = os.path.normpath(os.path.join(_sr, rel))
+            base = os.path.normpath(_sr)
+            if cand.startswith(base) and os.path.isfile(cand):
+                return cand
+        return None
+    def do_GET(self):
+        u = urllib.parse.urlparse(self.path)
+        if u.path == '/api/files':
+            return self._json({'files': project_files()})
+        if u.path == '/api/search':
+            return self._json(search_index())
+        if u.path == '/api/file':
+            q = urllib.parse.parse_qs(u.query)
+            rel = q.get('path', [''])[0]
+            full = self._resolve_static(rel)
+            if full is None:
+                return self._json({'error': 'not found'}, 404)
+            try:
+                with open(full, encoding='utf-8') as fh:
+                    return self._json({'path': rel, 'content': fh.read()})
+            except Exception as e:
+                return self._json({'error': str(e)}, 404)
+        rel = u.path.lstrip('/') or 'index.html'
+        full = self._resolve_static(rel)
+        if full is not None:
+            ext = os.path.splitext(full)[1].lower()
+            ctype = {'.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.woff': 'font/woff', '.otf': 'font/otf'}.get(ext, 'text/plain')
+            data = open(full, 'rb').read()
+            self.send_response(200)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        return self._json({'error': 'not found'}, 404)
+    def do_POST(self):
+        u = urllib.parse.urlparse(self.path)
+        try:
+            body = self._body()
+        except Exception as e:
+            return self._json({'error': str(e)}, 400)
+        if u.path == '/api/file/save':
+            return self._json(file_save(body))
+        if u.path == '/api/file/delete':
+            return self._json(file_delete(body))
+        if u.path == '/api/rpc':
+            return self._json(rpc_handle(body))
+        if u.path == '/api/build':
+            return self._json(build_export(body))
+        if u.path == '/api/git':
+            return self._json(git_handle(body))
+        if u.path == '/api/run':
+            out, err, _ = run_source(body.get('source',''), body.get('filename','<ide>'))
+            return self._json({'output': out, 'error': err})
+        if u.path == '/api/debug/start':
+            vm = body.get('vm', {})
+            if DEBUG['thread'] and DEBUG['thread'].is_alive():
+                DEBUG['cfg']['_stop'] = True
+                DEBUG['thread'].join(timeout=2)
+            cfg = {"trace": vm.get('trace', False), "suspend": vm.get('suspend', False), "suspend_on_start": vm.get('suspend', False), "breakpoints": body.get('breakpoints', {}), "heap_mb": vm.get('heap_mb', 512), "options": vm.get('options','')}
+            DEBUG['cfg'] = cfg
+            def worker():
+                out, err, interp = run_source(body.get('source',''), body.get('filename','<ide>'), vm=cfg)
+                interp.debug_config = cfg
+                DEBUG['interp'] = interp
+                DEBUG['output'] = out; DEBUG['error'] = err; DEBUG['done'] = True
+            DEBUG['thread'] = threading.Thread(target=worker, daemon=True)
+            DEBUG['thread'].start()
+            import time as _t; _t.sleep(0.6)
+            interp = DEBUG.get('interp')
+            snap = getattr(interp, '_dbg_snapshot', []) if interp else []
+            return self._json({'started': True, 'snapshot': snap, 'output': DEBUG.get('output',''), 'error': DEBUG.get('error'), 'vm': {k: cfg.get(k) for k in ('options','heap_mb','trace','suspend','breakpoints')}})
+        if u.path == '/api/debug/step':
+            cfg = DEBUG.get('cfg')
+            if cfg is None:
+                return self._json({'error': 'no debug session'})
+            mode = body.get('mode','resume')
+            interp = DEBUG.get('interp')
+            if mode == 'stop':
+                cfg['_stop'] = True
+                return self._json({'stopped': True})
+            if mode == 'resume':
+                cfg.pop('_mode', None)
+                return self._json({'resumed': True})
+            cfg['_step'] = mode
+            cfg['_depth_at_pause'] = getattr(interp, '_dbg_depth', 0) if interp else 0
+            cfg.pop('_mode', None)
+            import time as _t; _t.sleep(0.8)
+            snap = getattr(interp, '_dbg_snapshot', []) if interp else []
+            return self._json({'snapshot': snap, 'output': DEBUG.get('output',''), 'error': DEBUG.get('error')})
+        return self._json({'error': 'unknown route'}, 404)
+
+if __name__ == '__main__':
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8791
+    http.server.HTTPServer(('127.0.0.1', port), Handler).serve_forever()
+    print(f'Nova IDE backend on http://127.0.0.1:{port}')
