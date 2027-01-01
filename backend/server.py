@@ -458,6 +458,27 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json({'files': project_files(), 'dirs': project_dirs(), 'root': ROOT, 'name': os.path.basename(ROOT.rstrip(chr(92) + '/')) or ROOT})
         if u.path == '/api/search':
             return self._json(search_index())
+        if u.path == '/api/image':
+            q = urllib.parse.parse_qs(u.query)
+            rel = q.get('path', [''])[0]
+            full = _safe_root_path(rel)
+            if not (full and os.path.isfile(full)):
+                full = self._resolve_static(rel)
+            if full is None:
+                return self._json({'error': 'not found'}, 404)
+            ext = os.path.splitext(full)[1].lower()
+            ctype = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.bmp': 'image/bmp', '.avif': 'image/avif'}.get(ext, 'application/octet-stream')
+            try:
+                data = open(full, 'rb').read()
+            except Exception as e:
+                return self._json({'error': str(e)}, 404)
+            self.send_response(200)
+            self.send_header('Content-Type', ctype)
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Cache-Control', 'no-cache')
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if u.path == '/api/file':
             q = urllib.parse.parse_qs(u.query)
             rel = q.get('path', [''])[0]
