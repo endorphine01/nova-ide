@@ -117,10 +117,97 @@ def check_source(src, filename):
     except Exception as e:
         return [_diag('error', 1, 1, 2, str(e))]
     # ---- warnings from AST + tokens ----
+    # project class index: className -> [relative .nova paths defining it] (for auto-import)
+    _builtins = {"String", "Object", "System", "Math", "println", "print", "len", "push", "pop", "range", "type", "str", "int", "float", "bool", "list", "dict", "set", "clock", "random", "sqrt", "floor", "ceil", "abs", "min", "max", "pow", "Memory", "Glfw", "Shader", "GpuBuffer", "NovaError"}
+    import re as _re3
+    _class_index = {}
+    try:
+        _skip = ('__pycache__', '.git', 'node_modules', 'build', 'dist')
+        for _dp, _dns, _fns in os.walk(ROOT):
+            _dns[:] = [d for d in _dns if d not in _skip]
+            for _fn in _fns:
+                if _fn.endswith('.nova'):
+                    _full = os.path.join(_dp, _fn)
+                    _rel = os.path.relpath(_full, ROOT).replace(chr(92), '/')
+                    try:
+                        _txt = open(_full, encoding='utf-8', errors='replace').read()
+                    except Exception:
+                        continue
+                    for _m in _re3.finditer(r'\bclass\s+([A-Za-z_][A-Za-z0-9_]*)', _txt):
+                        _class_index.setdefault(_m.group(1), []).append(_rel)
+    except Exception:
+        pass
+    _defined = set()  # only classes/interfaces defined in THIS file (others need an import)
+    _imported_aliases = set()
+    _declared_names = set()
+    for _t in toks:
+        if _t.type == 'IDENT':
+            _declared_names.add(_t.value)
+    def _collect_declared(node):
+        if isinstance(node, tuple) and node and isinstance(node[0], str):
+            if node[0] == 'class' and len(node) > 1: _defined.add(node[1])
+            elif node[0] == 'interface' and len(node) > 1: _defined.add(node[1])
+            elif node[0] == 'import' and len(node) > 2: _imported_aliases.add(node[2])
+            elif node[0] == 'decl' and len(node) > 2:
+                for _e in (node[2] or []):
+                    if isinstance(_e, (list, tuple)) and _e: _declared_names.add(_e[0])
+            for _ch in node[1:]: _collect_declared(_ch)
+        elif isinstance(node, (list, tuple)):
+            for _ch in node: _collect_declared(_ch)
+    _collect_declared(ast)
+    # generic type parameters: T in class Box<T> / Pair<K,V> - not class references
+    for _t in toks:
+        if _t.type == 'IDENT' and len(_t.value) == 1 and _t.value.isupper():
+            _tk = toks.index(_t) if False else None
+    _in_generic = set()
+    for _gi, _gt in enumerate(toks):
+        if _gt.type == '<':
+            _gj = _gi + 1
+            while _gj < len(toks) and toks[_gj].type != '>':
+                if toks[_gj].type == 'IDENT' and len(toks[_gj].value) == 1:
+                    _in_generic.add(_gj)
+                _gj += 1
+    # also treat a name as defined if it is a single-uppercase generic param anywhere in <...>
+    for _gi in _in_generic:
+        _defined.add(toks[_gi].value)
+    # unresolved Capitalized references (class-like names used but never defined/imported)
+    _reported = set()
+    for _ti, _t in enumerate(toks):
+        if _t.type != 'IDENT': continue
+        _nm = _t.value
+        if not _nm[:1].isupper(): continue
+        if _nm in _builtins or _nm in _defined or _nm in _imported_aliases or _nm in _reported: continue
+        _prev = toks[_ti-1] if _ti > 0 else None
+        _next = toks[_ti+1] if _ti + 1 < len(toks) else None
+        if _prev is not None and _prev.type == '.': continue  # member after dot: obj.Name() / Type.member
+        if _prev is not None and _prev.value == 'new': pass  # explicit construction: real class ref
+        elif _next is not None and _next.type == '(' and not (_prev is not None and _prev.value == 'new'): continue  # plain call name(...): function/method, not class ref (but new X(...) / new X<T>(...) is a class ref)
+        if _prev is not None and _prev.value in ('class', 'interface', 'extends', 'implements'): continue
+        if _next is not None and _next.type == '<' and not (_prev is not None and _prev.value == 'new'): continue  # generic type in declaration position
+        # declaration position (class X / X name() method return / new X() is a USE) - skip pure decls:
+        _ki = toks.index(_t) if False else None
+        _reported.add(_nm)
+        _cands = _class_index.get(_nm, [])
+        # prefer file in same dir as current file, then shortest path
+        _cur_dir = os.path.dirname(filename or '')
+        _cands = sorted(_cands, key=lambda rp: (0 if os.path.dirname(rp) == _cur_dir else 1, len(rp)))
+        diags.append(_diag('error', _t.line, _t.col, max(_t.end or _t.col+1, _t.col+1),
+                           "Unresolved reference '%s'" % _nm))
+        # attach candidates for the frontend quick fix
+        diags[-1]['candidates'] = _cands[:3]
+        diags[-1]['ref'] = _nm
+
     idents = {}
     for t in toks:
         if t.type == 'IDENT':
             idents.setdefault(t.value, []).append(t)
+        elif t.type == 'ISTRING':
+            # uses inside interpolated strings: $"Hello {name}" - count each {expr} identifier as a use
+            import re as _re2
+            for _kind, _txt in (t.value or []):
+                if _kind == 'expr':
+                    for _nm in _re2.findall(r'[A-Za-z_][A-Za-z0-9_]*', _txt or ''):
+                        idents.setdefault(_nm, []).append(t)
     def tok_of(name, nth=0):
         occ = idents.get(name, [])
         return occ[nth] if len(occ) > nth else (occ[0] if occ else None)

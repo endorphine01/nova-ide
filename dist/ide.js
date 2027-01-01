@@ -185,6 +185,7 @@ function renderProblemsPane(){
  if(pill){ const tot=errs.length+warns.length;
   pill.innerHTML=tot?((errs.length?'<span class="pp-err">\u26a0 '+errs.length+'</span>':'')+(warns.length?'<span class="pp-warn">\u26a0 '+warns.length+'</span>':'')):'<span class="pp-ok">\u2713</span>';
   pill.title=errs.length+' error(s), '+warns.length+' warning(s) \u2014 Highlight: All Problems';
+  pill.setAttribute('data-tip', errs.length+' error(s), '+warns.length+' warning(s)');
   pill.classList.toggle('hidden', !state.active);
  }
  if(!list.length){ p.textContent='No problems'; return; }
@@ -344,18 +345,29 @@ function ensureHover(){
  el.addEventListener('mouseleave', hideDiagHover);
  return el;
 }
+function _charWidth(){
+ // measure real char width from a squiggle span if present, else from highlight code
+ const sq=document.querySelector('#highlight .sq-err, #highlight .sq-warn');
+ if(sq && sq.textContent){ const r=sq.getBoundingClientRect(); if(r.width>0) return r.width/sq.textContent.length; }
+ const cs=getComputedStyle(hlPre.querySelector('code')||hlPre);
+ const m=document.createElement('span'); m.textContent='MMMMMMMMMM'; m.style.cssText='font-family:'+cs.fontFamily+';font-size:'+cs.fontSize+';visibility:hidden;position:absolute;';
+ document.body.appendChild(m); const w=m.getBoundingClientRect().width/10; m.remove();
+ return w>0?w:8.06;
+}
 function diagAt(clientX, clientY){
- // map mouse -> editor char offset via highlight layer geometry
+ // mouse lands on the TEXTAREA (it overlays the highlight layer) - map via textarea geometry.
+ // Textarea & highlight share padding/scroll (syncScroll), so compute line/col from textarea rect.
  const wr=editor.getBoundingClientRect(); if(!wr) return null;
- const pre=hlPre.getBoundingClientRect();
- const lh=21, chW=8.06; // ~13.5px mono
- // use scroll offsets + padding
- const x=clientX-wr.left+editor.scrollLeft-6;
- const y=clientY-wr.top+editor.scrollTop-12;
+ const cs=getComputedStyle(editor);
+ const padL=parseFloat(cs.paddingLeft)||6, padT=parseFloat(cs.paddingTop)||12;
+ const lh=parseFloat(cs.lineHeight)||21;
+ const chW=_charWidth();
+ const x=clientX-wr.left+editor.scrollLeft-padL;
+ const y=clientY-wr.top+editor.scrollTop-padT;
  const line=Math.floor(y/lh)+1;
  const col=Math.floor(x/chW)+1;
  if(line<1||col<1) return null;
- const hit=(__diags||[]).filter(function(d){ return d.line===line && col>=(d.col||1)-0 && col<=(d.end||(d.col||1)+1)+1; });
+ const hit=(__diags||[]).filter(function(d){ return d.line===line && col>=(d.col||1) && col<(d.end||(d.col||1)+1); });
  return hit.length?hit[0]:null;
 }
 function quickFixesFor(d){
@@ -402,6 +414,27 @@ function quickFixesFor(d){
      editor.focus(); editor.value=src.slice(0,le)+';'+src.slice(le);
      state.contents[state.active]=editor.value; editor.dispatchEvent(new Event('input',{bubbles:true})); hideDiagHover();
    }});
+ }
+ if(/unexpected token ';' in expression/.test(msg)){
+   fixes.push({label:"Remove stray ';' and insert default value", apply:function(){
+     editor.focus(); editor.value=src.slice(0,off0)+'null'+src.slice(off0+1);
+     state.contents[state.active]=editor.value; editor.dispatchEvent(new Event('input',{bubbles:true})); hideDiagHover();
+   }});
+ }
+ if(/Unresolved reference/.test(msg)){
+   const cands=(d.candidates||[]);
+   cands.forEach(function(rel){
+     const base=rel.split('/').pop().replace(/\.nova$/,'');
+     const curDir=(state.active||'').includes('/')?(state.active||'').split('/').slice(0,-1).join('/')+'/':'';
+     let relPath=rel;
+     if(curDir && rel.startsWith(curDir)) relPath=rel.slice(curDir.length);
+     fixes.push({label:'Import \''+base+'\' from "'+relPath+'"', apply:function(){
+       const imp='import "'+relPath+'" as '+base+';\n';
+       editor.focus(); editor.value=imp+src;
+       state.contents[state.active]=editor.value; editor.dispatchEvent(new Event('input',{bubbles:true})); hideDiagHover();
+     }});
+   });
+   if(!cands.length) fixes.push({label:'No file defines \''+(d.ref||tok)+'\' — create it in Project', apply:function(){ hideDiagHover(); }});
  }
  if(/expected '\}'/.test(msg)||/unterminated block/.test(msg)){
    fixes.push({label:'Add closing brace', apply:function(){
@@ -451,13 +484,36 @@ function hideDiagHover(){
  __hoverDiag=null;
  if(__hoverTimer){clearTimeout(__hoverTimer); __hoverTimer=null;}
 }
-hlPre.addEventListener('mousemove', function(e){
+function _hoverMove(e){
+ if(e.target===ensureHover()) return;
  const d=diagAt(e.clientX, e.clientY);
  if(!d){ if(__hoverDiag) hideDiagHover(); return; }
  if(__hoverDiag===d) return;
- showDiagHover(d, e.clientX, e.clientY);
-});
+ if(__hoverTimer){clearTimeout(__hoverTimer);}
+ const x=e.clientX, y=e.clientY;
+ __hoverTimer=setTimeout(function(){ showDiagHover(d,x,y); }, 350);
+}
+editor.addEventListener('mousemove', _hoverMove, true);
+hlPre.addEventListener('mousemove', _hoverMove, true);
 hlPre.addEventListener('mouseleave', hideDiagHover);
+editor.addEventListener('mouseleave', function(){ /* popup has own mouseleave */ });
+editor.addEventListener('scroll', hideDiagHover, true);
+editor.addEventListener('mousedown', hideDiagHover, true);
+(function initProbPill(){
+ const pill=document.getElementById('probPill'); if(!pill||pill.dataset.bound) return; pill.dataset.bound='1';
+ pill.addEventListener('click', function(e){
+   e.stopPropagation();
+   setBottomVisible(true); showTab('problems');
+   const first=(__diags||[]).slice().sort(function(a,b){return a.line-b.line||a.col-b.col;})[0];
+   if(first) gotoDiagLine(first.line, first.col);
+ });
+ pill.addEventListener('mouseenter', function(){
+   const errs=(__diags||[]).filter(function(d){return d.severity==='error';}).length;
+   const warns=(__diags||[]).filter(function(d){return d.severity!=='error';}).length;
+   pill.setAttribute('data-tip', errs+' error(s), '+warns+' warning(s)');
+ });
+})();
+
 
 function syncScroll(){hlPre.scrollTop=editor.scrollTop;hlPre.scrollLeft=editor.scrollLeft;linesEl.scrollTop=editor.scrollTop;}
 function renderLineNumbers(){
