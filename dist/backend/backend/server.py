@@ -57,6 +57,161 @@ def project_open(path):
     name = os.path.basename(path.rstrip(chr(92) + '/')) or path
     return {'ok': True, 'root': ROOT, 'name': name, 'files': project_files(), 'dirs': project_dirs()}
 
+def _diag(sev, line, col, end, msg):
+    return {'severity': sev, 'line': int(line or 1), 'col': int(col or 1), 'end': int(end or (col or 1) + 1), 'message': msg}
+
+def check_source(src, filename):
+    """Live syntax check: parse errors (severity error) + IDEA-style warnings. Returns diagnostics list."""
+    diags = []
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)) + os.sep + '..')
+    try:
+        from nova_lang.lexer import lex as _lex
+        from nova_lang.parser import parse as _parse
+    except Exception as e:
+        return [_diag('error', 1, 1, 2, 'checker unavailable: %s' % e)]
+    lines = (src or '').split('\n')
+    def line_text(ln):
+        return lines[ln-1] if 1 <= ln <= len(lines) else ''
+    try:
+        toks = _lex(src, filename)
+    except SyntaxError as e:
+        msg = str(e)
+        import re as _re
+        m = _re.search(r':(\d+):\s*(.*)', msg)
+        ln = int(m.group(1)) if m else 1
+        rest = m.group(2) if m else msg
+        lt = line_text(ln)
+        col = 1
+        for ch in ('"', "'", '/*'):
+            k = lt.find(ch)
+            if k >= 0:
+                col = k + 1
+                break
+        return [_diag('error', ln, col, max(col+1, len(lt)+1), rest)]
+    except Exception as e:
+        return [_diag('error', 1, 1, 2, str(e))]
+    try:
+        ast = _parse(src, filename)
+    except SyntaxError as e:
+        ln = getattr(e, 'nova_line', 1) or 1
+        col = getattr(e, 'nova_col', 1) or 1
+        end = getattr(e, 'nova_end', col + 1) or (col + 1)
+        val = str(getattr(e, 'nova_value', '') or '')
+        msg = str(e)
+        import re as _re
+        m = _re.search(r':\d+:\s*(.*)', msg)
+        if m: msg = m.group(1)
+        lt = line_text(ln)
+        if len(val) == 1 and val in '.,;:(){}[]':
+            # expand punctuation token to the surrounding dotted identifier chain (e.g. System.out.println)
+            i0 = col - 1
+            a = i0
+            while a > 0 and (lt[a-1].isalnum() or lt[a-1] in '_.'):
+                a -= 1
+            b = i0 + 1
+            while b < len(lt) and (lt[b].isalnum() or lt[b] in '_.'):
+                b += 1
+            if b - a > 1:
+                col, end = a + 1, b + 1
+        return [_diag('error', ln, col, max(end, col+1), msg)]
+    except Exception as e:
+        return [_diag('error', 1, 1, 2, str(e))]
+    # ---- warnings from AST + tokens ----
+    idents = {}
+    for t in toks:
+        if t.type == 'IDENT':
+            idents.setdefault(t.value, []).append(t)
+    def tok_of(name, nth=0):
+        occ = idents.get(name, [])
+        return occ[nth] if len(occ) > nth else (occ[0] if occ else None)
+    def warn_at(tok, msg):
+        if tok is not None:
+            diags.append(_diag('warning', tok.line, tok.col, max(tok.end or tok.col+1, tok.col+1), msg))
+    classes = []
+    blocks = []
+    def walk(node):
+        if isinstance(node, tuple) and node and isinstance(node[0], str):
+            tag = node[0]
+            if tag == 'class': classes.append(node)
+            elif tag == 'block': blocks.append(node)
+            elif tag == 'decl' and len(node) >= 3:
+                for entry in (node[2] or []):
+                    if isinstance(entry, (list, tuple)) and entry:
+                        nm = entry[0]
+                        if isinstance(nm, str) and nm != '_' and len(idents.get(nm, [])) <= 1:
+                            warn_at(tok_of(nm), "Local variable '%s' is never used" % nm)
+            elif tag == 'fn' and len(node) >= 4:
+                fname = node[1] if len(node) > 1 else ''
+                for prm in (node[2] or []):
+                    if isinstance(prm, (list, tuple)) and prm:
+                        nm = prm[0]
+                        if isinstance(nm, str) and nm not in ('_', 'args') and fname != 'main' and len(idents.get(nm, [])) <= 1:
+                            warn_at(tok_of(nm), "Parameter '%s' is never used" % nm)
+            for ch in node[1:]:
+                walk(ch)
+        elif isinstance(node, (list, tuple)):
+            for ch in node: walk(ch)
+    walk(ast)
+    for cls in classes:
+        cname = cls[1] if len(cls) > 1 else '?'
+        members = cls[4] if len(cls) > 4 else []
+        seen = {}
+        for item in members:
+            try: vis, mem = item[0], item[1]
+            except Exception: continue
+            if not (isinstance(mem, tuple) and mem): continue
+            mtag = mem[0]
+            if mtag == 'field':
+                nm = mem[1]
+                if vis == 'private' and len(idents.get(nm, [])) <= 1:
+                    warn_at(tok_of(nm), "Field '%s' is never used" % nm)
+                kind = 'field'
+            elif mtag in ('fn', 'kernel'):
+                nm = mem[1]; kind = 'method'
+            elif mtag == 'ctor':
+                nm = mem[1]; kind = 'constructor'
+            else:
+                continue
+            if nm in seen:
+                # locate 2nd definition-ish occurrence: IDENT followed by '(' (methods) else nth occurrence
+                cand = None
+                occ = idents.get(nm, [])
+                if kind in ('method', 'constructor'):
+                    toks_list = toks
+                    idxs = [k for k, t in enumerate(toks_list) if t.type == 'IDENT' and t.value == nm]
+                    defs = []
+                    for k in idxs:
+                        j = k + 1
+                        while j < len(toks_list) and toks_list[j].type in ('*', '[', ']'):
+                            j += 1
+                        if j < len(toks_list) and toks_list[j].type == '(':
+                            defs.append(toks_list[k])
+                    cand = defs[1] if len(defs) > 1 else (occ[1] if len(occ) > 1 else (occ[0] if occ else None))
+                else:
+                    cand = occ[1] if len(occ) > 1 else (occ[0] if occ else None)
+                warn_at(cand, "%s '%s' is already defined in class '%s'" % (kind.capitalize(), nm, cname))
+            else:
+                seen[nm] = True
+    # unreachable code after return/throw/break/continue in same block
+    ptr = [0]
+    TERMS = ('return', 'throw', 'break', 'continue')
+    for blk in blocks:
+        stmts = blk[1] if len(blk) > 1 else []
+        for si, st in enumerate(stmts):
+            if isinstance(st, tuple) and st and st[0] in TERMS and si + 1 < len(stmts):
+                term = st[0]
+                k = ptr[0]
+                while k < len(toks) and toks[k].type != term and toks[k].value != term:
+                    k += 1
+                while k < len(toks) and toks[k].type != ';':
+                    k += 1
+                nxt = toks[k+1] if k + 1 < len(toks) else None
+                if nxt is not None and nxt.type != '}':
+                    warn_at(nxt, 'Unreachable code')
+                ptr[0] = k + 1
+                break
+    return diags
+
 def run_source(src, filename, vm=None):
     interp = Interpreter()
     if vm:
@@ -525,6 +680,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(build_export(body))
         if u.path == '/api/git':
             return self._json(git_handle(body))
+        if u.path == '/api/check':
+            return self._json({'ok': True, 'diagnostics': check_source(body.get('source',''), body.get('filename','<ide>'))})
         if u.path == '/api/run':
             out, err, _ = run_source(body.get('source',''), body.get('filename','<ide>'))
             return self._json({'output': out, 'error': err})

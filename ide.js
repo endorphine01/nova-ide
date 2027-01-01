@@ -74,9 +74,138 @@ function highlight(){
    i=j; continue;}
   out+=esc(c); i++;
  }
- hl.innerHTML=out+'\n';
+ hl.innerHTML=applySquiggles(out)+'\n';
  syncScroll(); renderLineNumbers(); updateStatus();
+ tagTabProblems(); tagLines();
 }
+
+// ---- live syntax diagnostics (IDEA-style squiggles + warnings) ----
+let __diags=[]; let __diagSeq=0; let __diagTimer=null;
+function diagRanges(src){
+ // returns [[start,end,sev,msg],...] char offsets into src
+ const lines=src.split('\n'); const starts=[0]; for(let k=0;k<lines.length;k++) starts.push(starts[k]+lines[k].length+1);
+ const out=[];
+ (__diags||[]).forEach(function(d){
+  const li=Math.min(Math.max((d.line||1)-1,0),lines.length-1);
+  const a=starts[li]+Math.max(0,(d.col||1)-1);
+  let b=starts[li]+Math.max((d.col||1)-1,(d.end||(d.col||1)+1)-1);
+  if(b<=a) b=a+1;
+  // clamp to line (no newline)
+  const le=starts[li]+lines[li].length; if(b>le) b=le; if(a>le) return;
+  out.push([a,b,d.severity||'error',d.message||'']);
+ });
+ return out;
+}
+function applySquiggles(html){
+ const src=editor.value; if(!src||!__diags||!__diags.length) return html;
+ const ranges=diagRanges(src); if(!ranges.length) return html;
+ // work on plain-text segments: rebuild from src using same tokenizing is complex; instead
+ // wrap by tracking visible chars in html (tags are zero-width). html currently has escaped text + <span...> tags.
+ const escMap={'&':'&amp;','<':'&lt;','>':'&gt;'};
+ // Build plain text positions: walk html, map each visible char to html index range.
+ const pos=[]; // pos[charIndex] = [htmlStart, htmlEnd]
+ let i=0;
+ while(i<html.length){
+  const lt=html.indexOf('<',i);
+  if(lt<0){ for(let k=i;k<html.length;k++) pos.push([k,k+1]); break; }
+  for(let k=i;k<lt;k++){
+   if(html[k]==='&'){ const semi=html.indexOf(';',k); const len=(semi<0?1:semi-k+1); pos.push([k,k+len]); k+=len-1; }
+   else pos.push([k,k+1]);
+  }
+  const gt=html.indexOf('>',lt); if(gt<0) break; i=gt+1;
+ }
+ const charCount=pos.length;
+ // HTML trailing '\n' appended in highlight() is NOT here (applySquiggles runs before it) -> charCount==src.length
+ const sorted=ranges.slice().sort(function(x,y){return x[0]-y[0]||y[1]-x[1];});
+ // merge overlaps: error wins, longest wins
+ const merged=[];
+ sorted.forEach(function(r){
+  const last=merged[merged.length-1];
+  if(last&&r[0]<last[1]){ if(r[2]==='error'&&last[2]!=='error'){last[2]='error';last[3]=r[3];} if(r[1]>last[1])last[1]=r[1]; }
+  else merged.push([r[0],r[1],r[2],r[3]]);
+ });
+ let out='', cursor=0; // cursor in char space; we emit html slices
+ let htmlCursor=0;
+ function htmlPos(ci){ return ci>=pos.length?html.length:pos[ci][0]; }
+ merged.forEach(function(r){
+  const a=Math.max(0,Math.min(r[0],charCount)), b=Math.max(a+1,Math.min(r[1],charCount));
+  if(a>=charCount) return;
+  const ha=htmlPos(a), hb=(b>=pos.length?html.length:pos[b][0]);
+  out+=html.slice(htmlCursor,ha);
+  const cls=r[2]==='error'?'sq-err':'sq-warn';
+  out+='<span class="'+cls+'" title="'+esc(r[3]).replace(/"/g,'&quot;')+'">'+html.slice(ha,hb)+'</span>';
+  htmlCursor=hb;
+ });
+ out+=html.slice(htmlCursor);
+ return out;
+}
+function tagLines(){
+ const errs={}, warns={};
+ (__diags||[]).forEach(function(d){ if(d.severity==='error') errs[d.line]=1; else warns[d.line]=1; });
+ linesEl.querySelectorAll('.ln').forEach(function(el){
+  const n=+el.dataset.line;
+  el.classList.toggle('has-error',!!errs[n]);
+  el.classList.toggle('has-warn',!errs[n]&&!!warns[n]);
+ });
+}
+function tagTabProblems(){
+ const bar=$('#editorTabs'); if(!bar||!state.active) return;
+ const tab=bar.querySelector('.tab[data-path="'+state.active.replace(/"/g,'')+'"]');
+ if(!tab) return;
+ const e=(__diags||[]).filter(function(d){return d.severity==='error';}).length;
+ const w=(__diags||[]).filter(function(d){return d.severity!=='error';}).length;
+ let badge=tab.querySelector('.tab-prob');
+ if(e||w){ if(!badge){badge=document.createElement('span'); badge.className='tab-prob'; tab.appendChild(badge);} badge.textContent=(e?e+'\u26a0 ':'')+(w&&!e?w+'\u26a0':''); badge.title=e+' error(s), '+w+' warning(s)'; }
+ else if(badge) badge.remove();
+}
+function renderProblemsPane(){
+ const p=$('#problemsList'); const cnt=$('#sbProblems'); if(!p)return;
+ const all=state._diagByFile||{}; const cur=state.active?all[state.active]:null;
+ let list=(cur&&cur.length)?cur.slice():(state.active?[]:(all.__pendingDiag||[]).slice()); if(state._runError) list=list.concat([{severity:'error',line:1,col:1,end:2,message:state._runError}]);
+ const errs=list.filter(function(d){return d.severity==='error';});
+ const warns=list.filter(function(d){return d.severity!=='error';});
+ if(cnt){ cnt.innerHTML=errs.length?'<span class="sb-err">&#10008; '+errs.length+'</span>':'';
+   cnt.innerHTML+=(errs.length&&warns.length?'  ':'')+(warns.length?'<span class="sb-warn">&#9888; '+warns.length+'</span>':'');
+   if(!errs.length&&!warns.length) cnt.textContent='0 problems'; }
+ if(!list.length){ p.textContent='No problems'; return; }
+ let h='';
+ list.slice().sort(function(a,b){return a.line-b.line||a.col-b.col;}).forEach(function(d){
+  const ic=d.severity==='error'?'&#10008;':'&#9888;';
+  const cls=d.severity==='error'?'prob-err':'prob-warn';
+  const loc=(state.active||'')+':'+d.line+':'+d.col;
+  h+='<div class="prob-row '+cls+'" data-line="'+d.line+'" data-col="'+d.col+'"><span class="prob-ic">'+ic+'</span><span class="prob-msg">'+esc(d.message||'')+'</span><span class="prob-loc">'+esc(loc)+'</span></div>';
+ });
+ p.innerHTML=h;
+ p.querySelectorAll('.prob-row').forEach(function(r){
+  r.onclick=function(){ gotoDiagLine(+r.dataset.line,+r.dataset.col); };
+ });
+}
+function gotoDiagLine(line,col){
+ const src=editor.value; const lines=src.split('\n');
+ let off=0; for(let k=0;k<Math.min(line-1,lines.length);k++) off+=lines[k].length+1;
+ off+=Math.max(0,(col||1)-1);
+ editor.focus(); editor.setSelectionRange(off,Math.min(src.length,off+Math.max(1,1)));
+ // scroll so the target line is visible
+ const lh=21; editor.scrollTop=Math.max(0,(line-3)*lh); syncScroll();
+}
+function scheduleCheck(){
+ if(__diagTimer) clearTimeout(__diagTimer);
+ const path=state.active; if(!path||isImagePath(path)) return;
+ __diagTimer=setTimeout(function(){ runCheck(path); }, 350);
+}
+async function runCheck(path){
+ if(!path||path!==state.active) return;
+ const src=editor.value; const seq=++__diagSeq;
+ try{
+  const j=await apiPost('/api/check',{source:src,filename:path});
+  if(seq!==__diagSeq||path!==state.active) return;
+  __diags=j.diagnostics||[];
+  state._diagByFile=state._diagByFile||{}; state._diagByFile[path]=__diags;
+  if(state.active===path){ highlight(); }
+  renderProblemsPane();
+ }catch(e){ /* keep last squiggles */ }
+}
+
 function syncScroll(){hlPre.scrollTop=editor.scrollTop;hlPre.scrollLeft=editor.scrollLeft;linesEl.scrollTop=editor.scrollTop;}
 function renderLineNumbers(){
  const count=editor.value.split('\n').length;
@@ -213,11 +342,12 @@ function openFile(path){
  if(state.active&&state.active!==path&&state.contents[state.active]!==undefined&&!isImagePath(state.active)) state.contents[state.active]=editor.value;
  if(!state.tabs.includes(path)) state.tabs.push(path);
  state.active=path; renderTabs(); renderProjectSelection(); /*rpcPushOnFile*/ try{if(typeof rpcPush==='function')setTimeout(rpcPush,250);}catch(e){}
+ __diags=[]; renderProblemsPane();
  if(isImagePath(path)){ showImagePreview(path); renderStructure(); renderCrumbs(); return; }
  hideImagePreview();
- if(path in state.contents){editor.value=state.contents[path]; highlight(); return renderStructure();}
+ if(path in state.contents){editor.value=state.contents[path]; highlight(); scheduleCheck(); return renderStructure();}
  fetch('/api/file?path='+encodeURIComponent(path)).then(r=>r.json()).then(j=>{
-  state.contents[path]=j.content||''; (state.savedContents=state.savedContents||{})[path]=state.contents[path]; editor.value=state.contents[path]; highlight(); renderStructure(); renderCrumbs();
+  state.contents[path]=j.content||''; (state.savedContents=state.savedContents||{})[path]=state.contents[path]; editor.value=state.contents[path]; highlight(); renderStructure(); renderCrumbs(); scheduleCheck();
  }).catch(e=>{editor.value='// could not load '+path; highlight();});
 }
 function renderProjectSelection(){ $$('#projectTree div').forEach(d=>d.classList.toggle('selected',d.dataset.path===state.active)); }
@@ -357,9 +487,9 @@ function initConsole(){
 }
 
 function updateProblems(err){
- const p=$('#problemsList'); const cnt=$('#sbProblems');
- if(err){p.innerHTML='<span class="err">'+esc(err)+'</span>'; cnt.textContent='1 problem';}
- else{p.textContent='No problems'; cnt.textContent='0 problems';}
+ // runtime errors from Run: merge into Problems pane (does not clobber live syntax diagnostics)
+ if(err){ state._runError=err; } else { state._runError=null; }
+ renderProblemsPane();
 }
 function renderDebugOutput(j){
  const o=$('#runOutput');
@@ -473,7 +603,7 @@ $('#btnNew').onclick=()=>{
 };
 $('#btnCollapseAll').onclick=()=>{$$('#projectTree .dir').forEach(d=>d.classList.remove('open')); $('#projectTree ol').forEach(o=>o.style.display='none');};
 $$('.rt-tabs button').forEach(b=>b.onclick=()=>{$$('.rt-tabs button').forEach(x=>x.classList.toggle('active',x===b)); $$('.rt-pane').forEach(p=>p.classList.toggle('active',p.id==='rt-'+b.dataset.rt));});
-editor.addEventListener('input',()=>{highlight(); if(state.active)state.contents[state.active]=editor.value;});
+editor.addEventListener('input',()=>{highlight(); if(state.active)state.contents[state.active]=editor.value; scheduleCheck();});
 editor.addEventListener('scroll',syncScroll);
 editor.addEventListener('click',updateStatus);
 editor.addEventListener('keyup',updateStatus);

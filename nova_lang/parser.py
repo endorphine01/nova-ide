@@ -17,10 +17,10 @@ class Parser:
     def expect(self, typ):
         t=self.cur()
         if t.type!=typ:
-            raise SyntaxError(f"{self.filename}:{t.line}: expected '{typ}' but found '{t.value}'")
+            e=SyntaxError(f"{self.filename}:{t.line}: expected '{typ}' but found '{t.value}'"); e.nova_line=t.line; e.nova_col=getattr(t,'col',1); e.nova_end=getattr(t,'end',getattr(t,'col',1)); e.nova_value=str(t.value); raise e
         return self.advance()
     def err(self,msg):
-        t=self.cur(); raise SyntaxError(f"{self.filename}:{t.line}: {msg}")
+        t=self.cur(); e=SyntaxError(f"{self.filename}:{t.line}: {msg}"); e.nova_line=t.line; e.nova_col=getattr(t,'col',1); e.nova_end=getattr(t,'end',getattr(t,'col',1)); e.nova_value=str(t.value); raise e
 
     # ---- program / top level ----
     def parse_program(self):
