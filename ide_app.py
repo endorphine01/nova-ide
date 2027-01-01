@@ -100,13 +100,10 @@ def _set_window_icon(window):
         return False
 
 def _set_app_id():
-    try:
-        import ctypes
-        shell32 = ctypes.WinDLL('shell32', use_last_error=True)
-        shell32.SetCurrentProcessExplicitAppUserModelID.argtypes = [ctypes.c_wchar_p]
-        shell32.SetCurrentProcessExplicitAppUserModelID('Endorphine.NovaIDE.1')
-    except Exception:
-        pass
+    # Intentionally no forced AppUserModelID: Windows derives it from the
+    # launching shortcut/exe, so the taskbar button groups under the
+    # Desktop shortcut instead of showing as a separate icon.
+    pass
 
 def main():
     import backend.server as server
