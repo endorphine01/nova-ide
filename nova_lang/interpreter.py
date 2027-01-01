@@ -434,7 +434,7 @@ class Interpreter:
           "line": c.line, "polyline": c.polyline, "polygon": c.polygon,
           "triangle": c.triangle, "arc": c.arc,
           "linearGradient": c.linearGradient, "radialGradient": c.radialGradient,
-          "toWindow": c.to_window, "save": c.save,
+          "toWindow": c.to_window, "save": c.save, "show": c.show,
         }
         if name in M:
             fn=M[name]

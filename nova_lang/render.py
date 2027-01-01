@@ -450,6 +450,9 @@ class NovaCanvas:
         ihdr = struct.pack(">IIBBBBB", self.w, self.h, 8, 6, 0, 0, 0)
         return sig + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b"")
 
+    def show(self):
+        return self
+
     def save(self, path="render.png"):
         p = str(path)
         if not os.path.isabs(p):

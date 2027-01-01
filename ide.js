@@ -651,7 +651,7 @@ function isImagePath(p){ const e=(p.split('.').pop()||'').toLowerCase(); return 
 function showImagePreview(path){
   const wrap=document.getElementById('imagePreview'); const ew=document.getElementById('editorWrap');
   if(!wrap) return false;
-  wrap.classList.remove('hidden'); if(ew) ew.style.display='none';
+  wrap.classList.remove('hidden'); delete wrap.dataset.render; if(ew) ew.style.display='none';
   const img=document.getElementById('ipImg'); const name=document.getElementById('ipName'); const meta=document.getElementById('ipMeta'); const pct=document.getElementById('ipPct');
   if(name) name.textContent=path.split('/').pop();
   const url='/api/image?path='+encodeURIComponent(path);
@@ -681,8 +681,22 @@ function showImagePreview(path){
 }
 function hideImagePreview(){
   const wrap=document.getElementById('imagePreview'); const ew=document.getElementById('editorWrap');
-  if(wrap) wrap.classList.add('hidden'); if(ew) ew.style.display='';
+  if(wrap){ wrap.classList.add('hidden'); delete wrap.dataset.render; } if(ew) ew.style.display='';
 }
+function showRenderPreview(r){
+  if(!r||!r.dataUrl) return false;
+  const wrap=document.getElementById('imagePreview'); const ew=document.getElementById('editorWrap');
+  if(!wrap) return false;
+  wrap.dataset.render='1';
+  wrap.classList.remove('hidden'); if(ew) ew.style.display='none';
+  const img=document.getElementById('ipImg'); const name=document.getElementById('ipName'); const meta=document.getElementById('ipMeta'); const pct=document.getElementById('ipPct');
+  if(name) name.textContent='Render \u2014 '+(r.width||'?')+' \u00d7 '+(r.height||'?');
+  if(meta) meta.textContent='Render output  -  '+(r.width||'?')+' x '+(r.height||'?')+' px';
+  if(pct) pct.textContent='fit';
+  if(img){ img.classList.remove('pixelated'); img.style.width=''; img.style.height=''; img.style.maxWidth='100%'; img.style.maxHeight='100%'; img.onload=null; img.onerror=null; img.src=r.dataUrl; }
+  return true;
+}
+(function(){ var c=document.getElementById('ipClose'); if(c) c.onclick=function(){ hideImagePreview(); }; })();
 // ---- tabs / editor ----
 function openFile(path){
  if(!path) return;
@@ -766,6 +780,7 @@ function conRunSource(source, filename, modeLabel){
    if(j.output) conPrint(j.output.replace(/\s+$/,''),'c-out');
    if(j.error) conPrint('NovaError: '+j.error,'c-err');
    conPrint('Process finished with exit code '+(j.error?1:0),'c-done');
+   if(j.render) showRenderPreview(j.render);
    return j;
  }).catch(e=>{ conPrint('Console backend error: '+e,'c-err'); });
 }
@@ -784,6 +799,8 @@ async function runProgram(){
   if(j.output) conPrint(j.output.replace(/\s+$/,''),'c-out');
   if(j.error){ conPrint('NovaError: '+j.error,'c-err'); conPrint('Process finished with exit code 1','c-done'); }
   else conPrint('Process finished with exit code 0','c-done');
+  if(j.render) showRenderPreview(j.render);
+  else { const ip=document.getElementById('imagePreview'); if(ip && ip.dataset.render==='1') hideImagePreview(); }
   $('#sbReady').textContent=j.error?'Finished with errors':'Ready';
   updateProblems(j.error);
  }catch(e){out.textContent='Backend error: '+e; conPrint('Backend error: '+e,'c-err');}
@@ -802,6 +819,7 @@ async function startDebug(){
  state.debug.on=true;
  try{const j=await apiPost('/api/debug/start',{source:src,filename:name,vm:vm,breakpoints:state.bps});
   renderDebugOutput(j); applySnapshot(j.snapshot);
+  if(j.render) showRenderPreview(j.render);
   if(j.output) conPrint(j.output.replace(/\s+$/,''),'c-out');
   if(j.error) conPrint('NovaError: '+j.error,'c-err');
   $('#debugStatus').textContent=j.error?('Error: '+j.error):'Paused (VM '+vm.options+')';
@@ -877,6 +895,7 @@ async function dbgStep(mode){
  try{const j=await apiPost('/api/debug/step',{mode:mode});
   if(mode==='stop'){$('#debugStatus').textContent='Stopped'; state.debug.on=false; $('#debugToolbar').classList.add('hidden'); return;}
   renderDebugOutput(j); applySnapshot(j.snapshot);
+  if(j.render) showRenderPreview(j.render);
   $('#debugStatus').textContent='Paused';
  }catch(e){$('#debugStatus').textContent='Step error: '+e;}
 }
