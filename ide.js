@@ -233,48 +233,56 @@ async function runCheck(path){
 const PAIRS={'{':'}','(' :')','[':']','"':'"',"'":"'"};
 function _caretLineStart(v,pos){ const b=v.slice(0,pos); return b.lastIndexOf('\n')+1; }
 function _indentOf(line){ const m=line.match(/^[ \t]*/); return m?m[0]:''; }
+function autoIndentOnEnter(v, st, en, unit){
+ unit=unit||'    ';
+ if(st>en){ const t=st; st=en; en=t; }
+ const ls=_caretLineStart(v,st);
+ const nl=v.indexOf('\n',st);
+ const le=nl<0?v.length:nl;
+ const line=v.slice(ls,le);
+ const before=v.slice(ls,st);
+ const after=v.slice(st,le);
+ const ind=_indentOf(line);
+ const trimmed=before.trim();
+ let ins, caret;
+ if(trimmed.endsWith('{') && after.trimStart().startsWith('}')){
+   // "{ | }" -> expand to three lines, middle line indented one level
+   ins='\n'+ind+unit+'\n'+ind;
+   caret=1+ind.length+unit.length;
+ } else if(trimmed.endsWith('{') || trimmed.endsWith('(') || trimmed.endsWith('[')){
+   // after an opener: one more indent level
+   ins='\n'+ind+unit;
+   caret=ins.length;
+ } else if(trimmed==='' && after.trimStart().startsWith('}')){
+   // empty line before a closing brace: move the brace line one level out
+   const ded=ind.replace(/( {4}|\t)$/,'');
+   ins='\n'+ded;
+   caret=ins.length;
+ } else if(trimmed==='}'){
+   // after a line that only closes a block: dedent one level
+   const ded=ind.replace(/( {4}|\t)$/,'');
+   ins='\n'+ded;
+   caret=ins.length;
+ } else {
+   // normal line: keep the same indent
+   ins='\n'+ind;
+   caret=ins.length;
+ }
+ return {value:v.slice(0,st)+ins+v.slice(en), caret:st+caret};
+}
+editor.addEventListener('keydown', function(e){
+ if(e.key!=='Enter' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+ e.preventDefault();
+ const r=autoIndentOnEnter(editor.value, editor.selectionStart, editor.selectionEnd);
+ editor.value=r.value;
+ editor.selectionStart=editor.selectionEnd=r.caret;
+ editor.dispatchEvent(new Event('input',{bubbles:true}));
+});
 editor.addEventListener('beforeinput', function(e){
- if(e.inputType!=='insertText'&&e.inputType!=='insertParagraph') return;
+ if(e.inputType!=='insertText') return;
  const v=editor.value, st=editor.selectionStart, en=editor.selectionEnd;
  if(st!==en) return; // selection replace: let default happen
  const ch=e.data||'';
- if(e.inputType==='insertParagraph'){
-   const ls=_caretLineStart(v,st); const line=v.slice(ls, v.indexOf('\n',st)<0?v.length:v.indexOf('\n',st));
-   const before=v.slice(ls,st), after=v.slice(st);
-   const ind=_indentOf(line);
-   // "{ | }"  -> expand to three lines
-   if(before.trimEnd().endsWith('{') && after.trimStart().startsWith('}')){
-     e.preventDefault();
-     const inner=ind+'    ';
-     const nl=v.indexOf('\n',st);
-     const closeLineStart=nl<0?v.length:nl+1;
-     const closeLineEnd=v.indexOf('\n',closeLineStart)<0?v.length:v.indexOf('\n',closeLineStart);
-     const insert='\n'+inner+'\n'+ind;
-     editor.value=v.slice(0,st)+insert+v.slice(st);
-     const cp=st+1+inner.length; // end of middle (indented) line
-     editor.selectionStart=editor.selectionEnd=cp;
-     editor.dispatchEvent(new Event('input',{bubbles:true}));
-   } else if(before.trimEnd().endsWith('{') || before.trimEnd().endsWith('(') || before.trimEnd().endsWith('[')){
-     // extra indent after opener
-     e.preventDefault();
-     const ins='\n'+ind+'    ';
-     editor.value=v.slice(0,st)+ins+v.slice(st);
-     const cp=st+ins.length;
-     editor.selectionStart=editor.selectionEnd=cp;
-     editor.dispatchEvent(new Event('input',{bubbles:true}));
-   } else if(after.trimStart().startsWith('}') && before.trim()===''){
-     // dedent closing brace line: replace leading indent with one level less
-     e.preventDefault();
-     const ded=ind.replace(/    $/,'').replace(/\t$/,'');
-     const rest=v.slice(st, v.indexOf('\n',st)<0?v.length:v.indexOf('\n',st));
-     const ins='\n'+ded;
-     editor.value=v.slice(0,st)+ins+v.slice(st);
-     const cp=st+ins.length;
-     editor.selectionStart=editor.selectionEnd=cp;
-     editor.dispatchEvent(new Event('input',{bubbles:true}));
-   }
-   return;
- }
  if(e.inputType==='insertText'){
    // typing a closer over the auto-inserted closer: step over it
    if((ch==='}'||ch===')'||ch===']') && v[st]===ch){

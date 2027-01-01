@@ -144,6 +144,8 @@ class SuperProxy:
 
 class _MemoryHandle:
     def __init__(self,interp): self.interp=interp
+class _MathHandle:
+    def __init__(self,interp=None): self.interp=interp
 class _GpuHandle:
     def __init__(self,interp): self.interp=interp
 class _GlfwHandle:
@@ -330,6 +332,74 @@ class Interpreter:
             return NovaTask(lambda: self.call_value(fn,list(rest),None), getattr(fn,"name","task"))
         return NovaTask(lambda: fn, "task")
 
+    def _math_table(self):
+        """Full default math library: constants + functions (Python math module)."""
+        m=math
+        def num(x):
+            if isinstance(x,bool): return int(x)
+            if isinstance(x,(int,float)): return x
+            raise NovaError("math function needs a number")
+        def A(a,i):
+            if len(a)<=i: raise NovaError("math function needs more arguments")
+            return num(a[i])
+        def u(f): return lambda a: f(A(a,0))
+        def b2(f): return lambda a: f(A(a,0),A(a,1))
+        def cbrt(x): return m.copysign(abs(x)**(1.0/3.0),x)
+        def rnd(x): return int(m.floor(x+0.5)) if x>=0 else int(m.ceil(x-0.5))
+        def log(a): return m.log(A(a,0)) if len(a)<2 else m.log(A(a,0),A(a,1))
+        def gcd(a): return m.gcd(*[int(num(x)) for x in a]) if a else 0
+        def lcm(a): return m.lcm(*[int(num(x)) for x in a]) if a else 1
+        def comb(a): return m.comb(int(A(a,0)),int(A(a,1)))
+        def perm(a): return m.perm(int(A(a,0)),int(A(a,1)))
+        def clamp(a):
+            x,lo,hi=A(a,0),A(a,1),A(a,2)
+            return lo if x<lo else hi if x>hi else x
+        F={
+          "min": lambda a: min(a) if a else None,
+          "max": lambda a: max(a) if a else None,
+          "abs": lambda a: abs(A(a,0)),
+          "random": lambda a: _random.random() if not a else _random.randint(0,int(A(a,0))-1) if len(a)==1 else _random.randint(int(A(a,0)),int(A(a,1))),
+          "sin": u(m.sin), "cos": u(m.cos), "tan": u(m.tan),
+          "asin": u(m.asin), "acos": u(m.acos), "atan": u(m.atan),
+          "atan2": b2(m.atan2),
+          "sinh": u(m.sinh), "cosh": u(m.cosh), "tanh": u(m.tanh),
+          "asinh": u(m.asinh), "acosh": u(m.acosh), "atanh": u(m.atanh),
+          "exp": u(m.exp), "expm1": u(m.expm1),
+          "log": log, "ln": log, "log2": u(m.log2), "log10": u(m.log10), "log1p": u(m.log1p),
+          "pow": lambda a: A(a,0)**A(a,1),
+          "sqrt": u(m.sqrt), "cbrt": u(cbrt), "fabs": u(m.fabs),
+          "floor": u(m.floor), "ceil": u(m.ceil), "trunc": u(m.trunc), "round": u(rnd),
+          "sign": lambda a: (1 if A(a,0)>0 else -1 if A(a,0)<0 else 0),
+          "hypot": lambda a: m.hypot(*[num(x) for x in a]),
+          "dist": lambda a: m.dist(*[num(x) for x in a]),
+          "fmod": b2(m.fmod), "remainder": b2(m.remainder), "copysign": b2(m.copysign),
+          "fma": lambda a: m.fma(A(a,0),A(a,1),A(a,2)) if hasattr(m,"fma") else A(a,0)*A(a,1)+A(a,2),
+          "degrees": u(m.degrees), "radians": u(m.radians),
+          "factorial": lambda a: m.factorial(int(A(a,0))),
+          "gcd": gcd, "lcm": lcm,
+          "isqrt": lambda a: m.isqrt(int(A(a,0))),
+          "comb": comb, "perm": perm,
+          "isnan": lambda a: m.isnan(A(a,0)), "isinf": lambda a: m.isinf(A(a,0)), "isfinite": lambda a: m.isfinite(A(a,0)),
+          "isclose": lambda a: m.isclose(A(a,0),A(a,1)),
+          "ldexp": b2(lambda x,i: m.ldexp(x,int(i))),
+          "clamp": clamp, "lerp": lambda a: A(a,0)+(A(a,1)-A(a,0))*A(a,2),
+        }
+        C={
+          "PI": m.pi, "E": m.e, "TAU": m.tau, "INF": m.inf, "NAN": m.nan,
+          "SQRT2": m.sqrt(2), "SQRT1_2": m.sqrt(0.5),
+          "LN2": m.log(2), "LN10": m.log(10),
+          "LOG2E": 1.0/m.log(2), "LOG10E": 1.0/m.log(10),
+        }
+        return C,F
+
+    def math_member(self,name):
+        C,F=self._math_table()
+        if name in C: return C[name]
+        if name in F:
+            fn=F[name]
+            return NovaBuiltin(name, lambda interp,args,kw,_f=fn: _f(args))
+        raise NovaError(f"Math has no member '{name}'")
+
     def make_global_env(self):
         g=Env()
         def b(name,fn): g.define(name,NovaBuiltin(name,fn))
@@ -345,14 +415,11 @@ class Interpreter:
         b("input", lambda interp,args,kw: input(display(args[0]) if args else ""))
         b("readLine", lambda interp,args,kw: input(display(args[0]) if args else ""))
         b("range", lambda interp,args,kw: list(range(*[int(a) for a in args])))
-        b("min", lambda interp,args,kw: min(args) if args else None)
-        b("max", lambda interp,args,kw: max(args) if args else None)
-        b("abs", lambda interp,args,kw: abs(args[0]))
-        b("sqrt", lambda interp,args,kw: math.sqrt(args[0]))
-        b("pow", lambda interp,args,kw: args[0]**args[1])
-        b("floor", lambda interp,args,kw: math.floor(args[0]))
-        b("ceil", lambda interp,args,kw: math.ceil(args[0]))
-        b("random", lambda interp,args,kw: _random.random() if not args else _random.randint(0,int(args[0])-1) if len(args)==1 else _random.randint(int(args[0]),int(args[1])))
+        # built-in math library: every function is a global and also Math.<name>
+        _mc,_mf=self._math_table()
+        for _mn,_mfn in _mf.items():
+            b(_mn, lambda interp,args,kw,_f=_mfn: _f(args))
+        g.define("Math", _MathHandle(self))
         b("clock", lambda interp,args,kw: int((_time.time()-interp.start)*1000))
         b("exit", lambda interp,args,kw: (_ for _ in ()).throw(SystemExit(int(args[0]) if args else 0)))
         b("assert", lambda interp,args,kw: None if truthy(args[0]) else (_ for _ in ()).throw(NovaError("assertion failed: "+(display(args[1]) if len(args)>1 else ""))))
@@ -2660,6 +2727,7 @@ class Interpreter:
             if name=="elem": return obj.elem
             raise NovaError(f"pointer has no member '{name}' (try .addr)")
         if isinstance(obj,_MemoryHandle): return self.memory_member(name)
+        if isinstance(obj,_MathHandle): return self.math_member(name)
         if isinstance(obj,_GpuHandle): return self.gpu_member(name)
         if isinstance(obj,_GlfwHandle): return self.glfw_member(name,env)
         if isinstance(obj,_GlHandle): return self.gl_member(name,env)

@@ -680,6 +680,7 @@
    'C:\\Users\\pc1\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\netrc.py',
    'PYMODULE'),
   ('nova_lang', 'E:\\nova ide\\nova_lang\\__init__.py', 'PYMODULE'),
+  ('nova_lang.__main__', 'E:\\nova ide\\nova_lang\\__main__.py', 'PYMODULE'),
   ('nova_lang.compiler', 'E:\\nova ide\\nova_lang\\compiler.py', 'PYMODULE'),
   ('nova_lang.interpreter',
    'E:\\nova ide\\nova_lang\\interpreter.py',
