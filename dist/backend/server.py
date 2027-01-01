@@ -463,11 +463,25 @@ def check_source(src, filename):
                 break
     return diags
 
-def run_source(src, filename, vm=None):
+def _render_payload(interp):
+    c = getattr(interp, '_render_active', None) if interp is not None else None
+    if c is None:
+        return None
+    try:
+        import base64
+        png = c.to_png_bytes()
+        return {'width': c.w, 'height': c.h, 'dataUrl': 'data:image/png;base64,' + base64.b64encode(png).decode('ascii')}
+    except Exception:
+        return None
+
+def run_source(src, filename, vm=None, debug_slot=None):
     os.environ['NOVA_OUTPUT_DIR'] = ROOT
     interp = Interpreter()
+    if debug_slot is not None:
+        debug_slot['interp'] = interp
     if vm:
-        interp.debug_config = {"trace": vm.get('trace', False), "suspend_on_start": vm.get('suspend', False), "breakpoints": vm.get('breakpoints', {})}
+        vm.setdefault('breakpoints', {})
+        interp.debug_config = vm
     import io, contextlib
     buf = io.StringIO()
     err = None
@@ -935,8 +949,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if u.path == '/api/check':
             return self._json({'ok': True, 'diagnostics': check_source(body.get('source',''), body.get('filename','<ide>'))})
         if u.path == '/api/run':
-            out, err, _ = run_source(body.get('source',''), body.get('filename','<ide>'))
-            return self._json({'output': out, 'error': err})
+            out, err, _interp = run_source(body.get('source',''), body.get('filename','<ide>'))
+            return self._json({'output': out, 'error': err, 'render': _render_payload(_interp)})
         if u.path == '/api/debug/start':
             vm = body.get('vm', {})
             if DEBUG['thread'] and DEBUG['thread'].is_alive():
@@ -945,16 +959,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
             cfg = {"trace": vm.get('trace', False), "suspend": vm.get('suspend', False), "suspend_on_start": vm.get('suspend', False), "breakpoints": body.get('breakpoints', {}), "heap_mb": vm.get('heap_mb', 512), "options": vm.get('options','')}
             DEBUG['cfg'] = cfg
             def worker():
-                out, err, interp = run_source(body.get('source',''), body.get('filename','<ide>'), vm=cfg)
-                interp.debug_config = cfg
-                DEBUG['interp'] = interp
+                out, err, interp = run_source(body.get('source',''), body.get('filename','<ide>'), vm=cfg, debug_slot=DEBUG)
                 DEBUG['output'] = out; DEBUG['error'] = err; DEBUG['done'] = True
             DEBUG['thread'] = threading.Thread(target=worker, daemon=True)
             DEBUG['thread'].start()
             import time as _t; _t.sleep(0.6)
             interp = DEBUG.get('interp')
             snap = getattr(interp, '_dbg_snapshot', []) if interp else []
-            return self._json({'started': True, 'snapshot': snap, 'output': DEBUG.get('output',''), 'error': DEBUG.get('error'), 'vm': {k: cfg.get(k) for k in ('options','heap_mb','trace','suspend','breakpoints')}})
+            return self._json({'started': True, 'snapshot': snap, 'output': DEBUG.get('output',''), 'error': DEBUG.get('error'), 'render': _render_payload(interp), 'vm': {k: cfg.get(k) for k in ('options','heap_mb','trace','suspend','breakpoints')}})
         if u.path == '/api/debug/step':
             cfg = DEBUG.get('cfg')
             if cfg is None:
@@ -966,13 +978,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._json({'stopped': True})
             if mode == 'resume':
                 cfg.pop('_mode', None)
-                return self._json({'resumed': True})
+                import time as _t; _t.sleep(0.35)
+                return self._json({'resumed': True, 'snapshot': getattr(interp, '_dbg_snapshot', []) if interp else [], 'output': DEBUG.get('output',''), 'error': DEBUG.get('error'), 'render': _render_payload(interp)})
             cfg['_step'] = mode
             cfg['_depth_at_pause'] = getattr(interp, '_dbg_depth', 0) if interp else 0
             cfg.pop('_mode', None)
             import time as _t; _t.sleep(0.8)
             snap = getattr(interp, '_dbg_snapshot', []) if interp else []
-            return self._json({'snapshot': snap, 'output': DEBUG.get('output',''), 'error': DEBUG.get('error')})
+            return self._json({'snapshot': snap, 'output': DEBUG.get('output',''), 'error': DEBUG.get('error'), 'render': _render_payload(interp)})
         return self._json({'error': 'unknown route'}, 404)
 
 if __name__ == '__main__':
