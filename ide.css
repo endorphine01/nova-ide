@@ -576,3 +576,21 @@ button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:2px solid 
 .modal-box,.jb-dialog{background:#1e1f22;border:1px solid #3a3c41;border-radius:12px;box-shadow:0 18px 60px rgba(0,0,0,.65)}
 .se-popup{background:#1e1f22;border:1px solid #45474c;border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.65),0 4px 14px rgba(0,0,0,.5)}
 #novaTip{background:#2b2d30;border:1px solid #3a3d42;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
+
+body{background:#141518 !important}
+/* Square the main panels + remove the gaps so they sit flush like JetBrains */
+#workbench{gap:0 !important;padding:0 !important;background:transparent}
+#leftTool{border-radius:0 !important;margin:0 !important;border:none;border-right:1px solid var(--jb-border,#3a3c41)}
+#rightTool{border-radius:0 !important;margin:0 !important;border:none;border-left:1px solid var(--jb-border,#3a3c41)}
+#center{border-radius:0 !important;border:none}
+#bottom{border-radius:0 !important;border:none}
+.modal-box,.jb-dialog,.se-popup,.jb-menu,#novaTip{border-radius:4px !important}
+select,input[type=text],input:not([type]),textarea,.jb-row input,.jb-selwrap select,.jb-row input:not([type]),.jb-row input[type=number],.git-commit-box textarea,#consoleInput{border-radius:4px !important}
+.icon-btn,.stripe-btn,.jb-dd-btn,.project-chip,.branch-btn,.jb-menu button,.tree .row,.git-row,.git-branch-row,.se-row,.con-bar button,.jb-x,.jb-dlg-tools button,#debugToolbar button,.sb-chip{border-radius:4px !important}
+#debugToolbar{border-radius:4px !important}
+.tab,.rt-tabs button,#bottomTabs button,#editorTabs .tab{border-radius:4px 4px 0 0 !important}
+.proj-badge,.git-badge{border-radius:3px !important}
+input[type=checkbox]{border-radius:3px !important}
+.sb-spinner,.ln.bp,.jb-help{border-radius:50% !important}
+.trial-pill{border-radius:20px !important}
+.jb-chip{border-radius:20px !important}
