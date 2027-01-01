@@ -631,3 +631,10 @@ input[type=checkbox]{border-radius:3px !important}
 /* chip labels must be inline-flex (later CSS forced block) */
 .jb-chip{display:inline-flex !important;align-items:center !important;gap:7px !important}
 .jb-chip input[type=checkbox]{display:inline-block !important;flex:0 0 15px !important;width:15px !important;height:15px !important}
+
+/* ===== fix VM pane checkboxes ===== */
+.rt-pane label:has(> input[type=checkbox]){display:flex !important;align-items:center !important;gap:7px !important;line-height:1.25 !important}
+.rt-pane label > input[type=checkbox]{display:inline-block !important;flex:0 0 15px !important;width:15px !important;height:15px !important;margin:0 !important;padding:0 !important;vertical-align:middle;cursor:pointer}
+.rt-pane label:has(> input[type=checkbox]:checked){color:#d6d9de}
+/* text-first variant (Suspend on start <input>) keeps input after text, still square */
+.rt-pane label > input[type=checkbox]{flex:0 0 15px}
