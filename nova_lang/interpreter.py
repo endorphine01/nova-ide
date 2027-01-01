@@ -831,6 +831,8 @@ class Interpreter:
         st=self._gl_state(); st["window"]=win; st["viewport"]=(0,0,w,h)
         win.clear_r,win.clear_g,win.clear_b,win.clear_a=st["clear"]
         lib=self._glfw_try_load()
+        if os.environ.get("NOVA_HEADLESS"):
+            win.backend="offscreen"; win.ensure_fb(); st["backend"]="offscreen"; st["window"]=win; return win
         if lib:
             import ctypes
             try:
@@ -1695,6 +1697,80 @@ class Interpreter:
         last=st.get("last_draw")
         if last and st.get("current_program") is not None:
             self.gl_cpu_rasterize(win,last["mode"],last["first"],last["count"])
+    def _gl_cpu_rasterize_fast(self,win,mode,first,count):
+        st=self._gl_state(); prog=st.get("current_program")
+        if prog is None: return
+        data=st.get("array_buffer_data",{}).get(st.get("bound_buffer",0),[])
+        if not data: return
+        uniforms={k:(v if v is not None else 0.0) for k,v in prog.uniforms.items()}
+        fb=win.ensure_fb(); W,H=win.w,win.h
+        def to_px(q):
+            x=float(q[0]); y=float(q[1]); w=float(q[3]) if len(q)>3 and float(q[3])!=0 else 1.0
+            nx,ny=x/w,y/w
+            return ((nx+1)*0.5*(W-1), (1-(ny+1)*0.5)*(H-1))
+        n=int(count) if count else (len(data)//3-int(first))
+        verts=[]
+        for k in range(n):
+            idx=(int(first)+k)*3
+            if idx+2 < len(data): verts.append([float(data[idx]),float(data[idx+1]),float(data[idx+2]),1.0])
+        if len(verts)<3: return
+        clip=[]
+        _vsrc=(prog.vs.source if prog.vs is not None else "") or ""
+        _identity_vs = ("gl_Position" in _vsrc and ("vec4(aPos" in _vsrc or "vec4(position" in _vsrc or "vec4(inPos" in _vsrc)) and "*" not in _vsrc.split("gl_Position",1)[-1][:80]
+        if _identity_vs:
+            clip=[list(v) for v in verts]
+        else:
+            for v in verts:
+                vars_={}; vars_.update(uniforms); vars_["position"]=list(v[:3]); vars_["aPos"]=list(v[:3]); vars_["inPos"]=list(v[:3]); vars_["gl_Position"]=[0.0,0.0,0.0,1.0]
+                if prog.vs is not None:
+                    try: self._glsl_eval_body(prog.vs.source and self._glsl_main_body(prog.vs.source) or "", vars_)
+                    except Exception: pass
+                pos=vars_.get("gl_Position", v); clip.append(list(pos) if isinstance(pos,list) else [float(pos),0,0,1])
+        tris=[]
+        if mode==self.GL_CONSTANTS["TRIANGLE_STRIP"] and len(clip)>=3:
+            for t in range(len(clip)-2): tris.append((clip[t],clip[t+1],clip[t+2]))
+        else:
+            for t in range(0,len(clip)-2,3): tris.append((clip[t],clip[t+1],clip[t+2]))
+        for (p0,p1,p2) in tris:
+            if any(abs(float(q[0]))>5.0 or abs(float(q[1]))>5.0 or float(q[2])>1.5 for q in (p0,p1,p2)): continue
+            a2,b2,c2=to_px(p0),to_px(p1),to_px(p2)
+            miny=max(0,int(min(a2[1],b2[1],c2[1]))); maxy=min(H-1,int(max(a2[1],b2[1],c2[1]))+1)
+            if miny>maxy: continue
+            _fsrc=(prog.fs.source if prog.fs is not None else "") or ""
+            if "tint" in uniforms and "vec4(tint" in _fsrc:
+                _t=uniforms["tint"]; col=[float(_t[0]),float(_t[1]),float(_t[2]),1.0] if isinstance(_t,list) else [float(_t),float(_t),float(_t),1.0]
+            else:
+                fvars={}; fvars.update(uniforms); fvars["gl_FragCoord"]=[float((a2[0]+b2[0]+c2[0])/3),float((a2[1]+b2[1]+c2[1])/3),0.0,1.0]; fvars["gl_FragColor"]=[0.0,0.0,0.0,1.0]
+                if prog.fs is not None:
+                    try: self._glsl_eval_body(self._glsl_main_body(prog.fs.source), fvars)
+                    except Exception: pass
+                col=fvars.get("gl_FragColor",[0,0,0,1])
+                if "fragColor" in fvars: col=fvars["fragColor"]
+            if not isinstance(col,list): continue
+            cc=[float(col[0]) if len(col)>0 else 0, float(col[1]) if len(col)>1 else 0, float(col[2]) if len(col)>2 else 0, float(col[3]) if len(col)>3 else 1]
+            edges=[(a2,b2),(b2,c2),(c2,a2)]
+            for py in range(miny,maxy+1):
+                yc=py+0.5; xs=[]
+                for (e0,e1) in edges:
+                    y0,y1=e0[1],e1[1]
+                    if (yc>=y0 and yc<y1) or (yc>=y1 and yc<y0):
+                        if y1==y0: continue
+                        xs.append(e0[0]+(yc-y0)*(e1[0]-e0[0])/(y1-y0))
+                if len(xs)<2: continue
+                xs.sort()
+                x0=max(0,int(xs[0])); x1=min(W-1,int(xs[1]))
+                if x1<x0: continue
+                row=fb[py]
+                for px in range(x0,x1+1): row[px]=list(cc)
+    def gl_cpu_rasterize(self,win,mode,first,count):
+        _st=self._gl_state(); _prog=_st.get("current_program")
+        if _prog is not None and getattr(_prog,"vs",None) is not None and getattr(_prog,"fs",None) is not None:
+            _vsrc=getattr(_prog.vs,"source","") or ""; _fsrc=getattr(_prog.fs,"source","") or ""
+            import re as _re
+            _vary=_re.findall(r"\b(?:out|varying)\s+(?:vec[234]|float|int)\s+(\w+)\s*;", _vsrc)
+            _vary=[v for v in _vary if v not in ("gl_Position","fragColor","gl_FragColor")]
+            if not _vary:
+                return self._gl_cpu_rasterize_fast(win,mode,first,count)
     def gl_cpu_rasterize(self,win,mode,first,count):
         st=self._gl_state(); prog=st.get("current_program")
         if prog is None: return

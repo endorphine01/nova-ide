@@ -1,11 +1,15 @@
 
-const NOVA_ICONS={ nova:'description', file:'description', folder:'folder', chev:'chevron_right', py:'code', js:'code', css:'palette', html:'language', md:'article', json:'data_object', img:'image' };
+const NOVA_ICONS={ nova:'language', file:'description', folder:'folder', folderOpen:'folder_open', chev:'expand_more', py:'code', js:'code', css:'palette', html:'language', md:'article', json:'data_object', img:'image', txt:'notes', log:'receipt_long', cfg:'settings', lock:'lock' };
 function iconForFile(p){
- const e=(p.split('.').pop()||'').toLowerCase();
+ const e=(p.split('.').pop()||'').toLowerCase(); const b=(p.split('/').pop()||'').toLowerCase();
  if(p.endsWith('.nova'))return 'nova';
  if(e==='py')return 'py'; if(e==='js')return 'js'; if(e==='css')return 'css';
  if(e==='html'||e==='htm')return 'html'; if(e==='md')return 'md';
- if(e==='json')return 'json'; if(['png','jpg','jpeg','gif','svg','webp','ico'].includes(e))return 'img';
+ if(e==='json'||e==='jsonl')return 'json'; if(['png','jpg','jpeg','gif','svg','webp','ico'].includes(e))return 'img';
+ if(['txt','model','modelfile'].includes(e)||b.startsWith('model')||b==='modelfile')return 'txt';
+ if(e==='log')return 'log'; if(e==='cfg'||e==='toml'||e==='ini'||b==='pyvenv.cfg')return 'cfg';
+ if(b==='.gitignore'||b==='.gitattributes')return 'lock';
+ if(['mp4','mov','webm'].includes(e))return 'img';
  return 'file';
 }
 function novaIcon(kind){return '<span class="ic"><span class="ms-sym">'+(NOVA_ICONS[kind]||NOVA_ICONS.file)+'</span></span>';}
@@ -101,34 +105,59 @@ function buildTree(files){
 }
 function syncProjectChip(){ var n=document.querySelector('.proj-name'); if(n)n.textContent=state.projectName||'nova-project'; var cp=document.getElementById('pmCurPath'); if(cp)cp.textContent=state.projectRoot||''; var pp=document.getElementById('pmPath'); if(pp)pp.textContent=state.projectRoot||''; var cn=document.getElementById('pmCurName'); if(cn)cn.textContent=state.projectName||'nova-project'; }
 function showEmptyProject(){ var t=document.getElementById('projectTree'); if(t&&state.files.length===0){ t.innerHTML="<div class='tree-empty'>This project folder is empty.<br><button type='button' class='git-btn' id='btnEmptyNew'>New File</button></div>"; var b=document.getElementById('btnEmptyNew'); if(b)b.onclick=function(){ var nb=document.getElementById('btnNew'); if(nb)nb.click(); }; } }
-function renderNode(node,parentPath){
- const wrap=document.createElement('div');
+function renderNode(node,parentPath,depth){
+ const frag=document.createDocumentFragment();
  Object.keys(node.dirs).sort().forEach(d=>{
-  const li=document.createElement('div'); li.className='dir row'; li.innerHTML='<span class="chev-ic ms-sym">expand_more</span>'+novaIcon('folder')+'<span>'+d+'</span>'; li.dataset.dir=d;
-  const sub=document.createElement('ol'); sub.style.display='none';
-  li.onclick=(e)=>{e.stopPropagation(); const open=sub.style.display!=='none'; sub.style.display=open?'none':'block'; li.classList.toggle('open',!open);};
-  wrap.appendChild(li); wrap.appendChild(sub); renderNode(node.dirs[d],parentPath+'/'+d).querySelectorAll(':scope > *').forEach(c=>sub.appendChild(c));
+  const full=parentPath?parentPath+'/'+d:d;
+  const li=document.createElement('div'); li.className='dir row tree-row'; li.dataset.path=''; li.dataset.dir=full;
+  li.innerHTML='<span class="chev-ic ms-sym">expand_more</span>'+novaIcon('folder')+'<span class="tree-name">'+d+'</span>';
+  const sub=document.createElement('ol'); sub.className='tree-kids'; sub.style.display='none';
+  li.onclick=(e)=>{e.stopPropagation(); const open=sub.style.display!=='none'; sub.style.display=open?'none':'block'; li.classList.toggle('open',!open); const ic=li.querySelector('.ic .ms-sym'); if(ic)ic.textContent=!open?'folder_open':'folder';};
+  frag.appendChild(li); frag.appendChild(sub); sub.appendChild(renderNode(node.dirs[d],full,depth+1));
  });
  node.files.slice().sort((a,b)=>a.name.localeCompare(b.name)).forEach(f=>{
-  const li=document.createElement('div'); li.className='row '+(f.path.endsWith('.nova')?'file-nova':'file-other'); li.innerHTML=novaIcon(iconForFile(f.path))+'<span>'+f.name+'</span>'; li.dataset.path=f.path;
+  const li=document.createElement('div'); li.className='row tree-row '+(f.path.endsWith('.nova')?'file-nova':'file-other'); li.dataset.path=f.path;
+  li.innerHTML='<span class="tree-indent"></span>'+novaIcon(iconForFile(f.path))+'<span class="tree-name">'+f.name+'</span>';
   if(f.path===state.active)li.classList.add('selected');
-  li.title=f.path;
   li.onclick=()=>openFile(f.path);
-  wrap.appendChild(li);
+  frag.appendChild(li);
  });
- return wrap;
+ return frag;
 }
 function renderProject(){
  const tree=$('#projectTree'); tree.innerHTML='';
  const root=buildTree(state.files);
- const frag=renderNode(root,''); showEmptyProject();
- [...frag.children].forEach(c=>tree.appendChild(c));
- const structs=[...tree.querySelectorAll('.dir')]; structs.forEach(d=>{ /* start collapsed except top-level examples handled by click */ });
+ const head=document.createElement('div'); head.className='dir row tree-row tree-root opened'; head.id='treeRoot';
+ head.innerHTML='<span class="chev-ic ms-sym">expand_more</span>'+novaIcon('folderOpen')+'<span class="tree-name">'+(state.projectName||'nova-project')+'</span><span class="tree-rootpath">'+(state.projectRoot||'')+'</span>';
+ const kids=document.createElement('ol'); kids.className='tree-kids'; kids.style.display='block';
+ kids.appendChild(renderNode(root,''));
+ head.onclick=(e)=>{e.stopPropagation(); const open=kids.style.display!=='none'; kids.style.display=open?'none':'block'; head.classList.toggle('open',!open); head.classList.toggle('opened',open); const ic=head.querySelector('.ic .ms-sym'); if(ic)ic.textContent=!open?'folder':'folder_open';};
+ tree.appendChild(head); tree.appendChild(kids);
+ if(state.files.length===0) showEmptyProject();
  renderStructure();
 }
+// ---- dead-project unload (IDEA-style: project folder gone -> unload) ----
+let __projPollTimer=null; let __projGone=false;
+async function checkProjectAlive(){
+ try{
+  const r=await fetch('/api/project/status'); const j=await r.json();
+  if(j && j.exists===false && !__projGone){
+   __projGone=true;
+   logOut('Project folder missing, unloading: '+(j.root||state.projectRoot||''));
+   let res=null; try{ res=await (await fetch('/api/project/unload',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json(); }catch(e){}
+   state.tabs=[]; state.contents={}; state.savedContents={}; state.active=null; editor.value='';
+   if(res&&res.root){ state.files=res.files||[]; state.projectDirs=res.dirs||[]; state.projectRoot=res.root; state.projectName=res.name||''; }
+   syncProjectChip(); renderTabs(); highlight(); renderCrumbs();
+   await loadFiles();
+   logOut('Unloaded missing project. Now showing '+(state.projectName||'nova-project')+' ('+state.projectRoot+')');
+  }
+ }catch(e){}
+}
+function startProjectPoll(){ if(__projPollTimer) return; __projPollTimer=setInterval(checkProjectAlive,2500); }
 async function loadFiles(){
  try{const r=await fetch('/api/files'); const j=await r.json(); state.files=j.files||[]; state.projectDirs=j.dirs||[]; if(j.root)state.projectRoot=j.root; if(j.name)state.projectName=j.name; syncProjectChip(); renderProject();
-  if(state.files.length===0){ state.tabs=[]; state.active=null; editor.value=''; highlight(); renderTabs(); renderCrumbs(); logOut('Opened empty project: '+(state.projectRoot||'')+' (0 files). Use the New File button, or paste code and press Ctrl+S to save.'); return; }
+  if(state.files.length===0){ if(!window.__projPollStarted){window.__projPollStarted=true; startProjectPoll();} state.tabs=[]; state.active=null; editor.value=''; highlight(); renderTabs(); renderCrumbs(); logOut('Opened empty project: '+(state.projectRoot||'')+' (0 files). Use the New File button, or paste code and press Ctrl+S to save.'); return; }
+  if(!window.__projPollStarted){window.__projPollStarted=true; startProjectPoll();} checkProjectAlive();
   const first=state.files.find(f=>f.endsWith('hello.nova'))||state.files.find(f=>f.endsWith('.nova'))||state.files[0];
   if(first) openFile(first);
  }catch(e){logOut('Backend not reachable. Start: python backend/server.py 8791  then open http://127.0.0.1:8791/');}

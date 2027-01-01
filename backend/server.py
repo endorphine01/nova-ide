@@ -38,6 +38,13 @@ def project_dirs():
             out.append(os.path.relpath(os.path.join(dirpath, d), ROOT).replace(chr(92), '/'))
     return sorted(out)
 
+def project_status():
+    return {'exists': os.path.isdir(ROOT), 'root': ROOT, 'name': os.path.basename(ROOT.rstrip(chr(92) + '/')) or ROOT}
+def unload_project():
+    global ROOT
+    base = _frozen_root or (os.path.dirname(os.path.abspath(__file__)) + os.sep + '..')
+    ROOT = os.path.normpath(base)
+    return {'ok': True, 'root': ROOT, 'name': os.path.basename(ROOT.rstrip(chr(92) + '/')) or ROOT, 'files': project_files(), 'dirs': project_dirs()}
 def project_open(path):
     global ROOT
     path = (path or '').strip().strip(chr(34))
@@ -445,6 +452,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return None
     def do_GET(self):
         u = urllib.parse.urlparse(self.path)
+        if u.path == '/api/project/status':
+            return self._json(project_status())
         if u.path == '/api/files':
             return self._json({'files': project_files(), 'dirs': project_dirs(), 'root': ROOT, 'name': os.path.basename(ROOT.rstrip(chr(92) + '/')) or ROOT})
         if u.path == '/api/search':
@@ -485,6 +494,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json(file_save(body))
         if u.path == '/api/file/delete':
             return self._json(file_delete(body))
+        if u.path == '/api/project/unload':
+            return self._json(unload_project())
         if u.path == '/api/project/open':
             return self._json(project_open(body.get('path','')))
         if u.path == '/api/rpc':
