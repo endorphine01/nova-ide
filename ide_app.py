@@ -140,12 +140,27 @@ def main():
         _api = _Api()
         window = webview.create_window('Nova IDE', url, width=1440, height=900, min_size=(900, 540), js_api=_api)
         _Api._win = window
-        _set_window_icon(window)
+        def _on_shown():
+            window.maximize()
+            _set_window_icon(window)
+            # WebView2/pywebview may retitle from <title>; force the app name back
+            try:
+                import ctypes
+                h = window.native
+                h = int(getattr(h, 'handle', h)) if not isinstance(h, int) else h
+                ctypes.windll.user32.SetWindowTextW(h, 'Nova IDE')
+                _set_window_icon(window)
+            except Exception:
+                pass
         try:
-            window.events.shown += lambda: window.maximize()
+            window.events.shown += _on_shown
         except Exception:
             pass
-        webview.start(debug=False)
+        try:
+            window.events.loaded += _on_shown
+        except Exception:
+            pass
+        webview.start(debug=False, icon=os.path.join(_bundle_dir(), 'nova.ico') if os.path.isfile(os.path.join(_bundle_dir(), 'nova.ico')) else None)
     except Exception:
         # Fallback: system browser
         import webbrowser
