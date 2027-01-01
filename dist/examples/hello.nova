@@ -5,4 +5,5 @@ fn main() {
     let age = 21;
     print($"Hello {name}, you are {age} years old.");
     print("1+2 =", 1 + 2);
+    Render.rect(2,2,20,20,-1);
 }

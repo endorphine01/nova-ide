@@ -1,0 +1,21 @@
+// Basic 2D render library: shapes on a pixel canvas, saved as PNG
+public class RenderDemo {
+    public static void main(String[] args) {
+        var c = Render.canvas(480, 320, "#f4f4f4");
+        c.rect(20, 20, 140, 90, "#e74c3c");
+        c.roundRect(180, 20, 160, 90, 18, "#3498db");
+        c.roundedRect(360, 20, 100, 90, 12, "green");
+        c.circle(90, 200, 55, "orange");
+        c.ellipse(230, 200, 70, 42, "purple");
+        c.ring(360, 200, 55, 38, "teal");
+        c.line(20, 290, 460, 290, "black", 3);
+        c.polyline([20, 270, 70, 240, 120, 270, 170, 240], "blue", 2);
+        c.polygon([250, 250, 290, 300, 210, 300], "brown");
+        c.triangle(330, 250, 380, 300, 280, 300, "pink");
+        c.arc(420, 120, 30, 0, 180, "red", 3);
+        c.linearGradient(20, 304, 150, 12, "red", "blue");
+        print("canvas:", c.width, "x", c.height, "| pixel (30,30):", c.getPixel(30, 30));
+        var path = c.save("render_demo.png");
+        print("saved:", path);
+    }
+}

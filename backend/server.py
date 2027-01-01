@@ -60,6 +60,117 @@ def project_open(path):
 def _diag(sev, line, col, end, msg):
     return {'severity': sev, 'line': int(line or 1), 'col': int(col or 1), 'end': int(end or (col or 1) + 1), 'message': msg}
 
+_CALL_SPECS = {
+    'canvas': (2, 3, 'width, height[, background]', 'width and height'),
+    'create': (2, 3, 'width, height[, background]', 'width and height'),
+    'surface': (2, 3, 'width, height[, background]', 'width and height'),
+    'new': (2, 3, 'width, height[, background]', 'width and height'),
+    'use': (1, 1, 'canvas', 'a canvas'),
+    'color': (0, 1, '[color]', ''),
+    'clear': (0, 1, '[color]', ''),
+    'pixel': (2, 3, 'x, y[, color]', 'x and y'),
+    'getPixel': (2, 2, 'x, y', 'x and y'),
+    'rect': (4, 5, 'x, y, w, h[, color]', 'x, y, w and h'),
+    'fillRect': (4, 5, 'x, y, w, h[, color]', 'x, y, w and h'),
+    'roundRect': (5, 6, 'x, y, w, h, radius[, color]', 'x, y, w, h and radius'),
+    'roundedRect': (5, 6, 'x, y, w, h, radius[, color]', 'x, y, w, h and radius'),
+    'circle': (3, 4, 'cx, cy, r[, color]', 'cx, cy and r'),
+    'ellipse': (4, 5, 'cx, cy, rx, ry[, color]', 'cx, cy, rx and ry'),
+    'ring': (4, 5, 'cx, cy, rOuter, rInner[, color]', 'cx, cy, rOuter and rInner'),
+    'line': (4, 6, 'x1, y1, x2, y2[, color, thickness]', 'x1, y1, x2 and y2'),
+    'polyline': (1, 3, 'points[, color, thickness]', 'points'),
+    'polygon': (1, 2, 'points[, color]', 'points'),
+    'triangle': (6, 7, 'x1, y1, x2, y2, x3, y3[, color]', 'six coordinates (x1, y1, x2, y2, x3, y3)'),
+    'arc': (5, 7, 'cx, cy, r, startDeg, endDeg[, color, thickness]', 'cx, cy, r, startDeg and endDeg'),
+    'linearGradient': (6, 7, 'x, y, w, h, color1, color2[, vertical]', 'x, y, w, h, color1 and color2'),
+    'radialGradient': (5, 5, 'cx, cy, r, innerColor, outerColor', 'cx, cy, r, innerColor and outerColor'),
+    'toWindow': (1, 1, 'window', 'a window'),
+    'save': (0, 1, '[path]', ''),
+    'toDataURL': (0, 0, '', ''),
+    'show': (0, 0, '', ''),
+}
+_MATH_SPECS = {
+    'sin': (1, 1, 'x', 'a number x'), 'cos': (1, 1, 'x', 'a number x'), 'tan': (1, 1, 'x', 'a number x'),
+    'asin': (1, 1, 'x', 'a number x'), 'acos': (1, 1, 'x', 'a number x'), 'atan': (1, 1, 'x', 'a number x'),
+    'atan2': (2, 2, 'y, x', 'y and x'),
+    'sinh': (1, 1, 'x', 'a number x'), 'cosh': (1, 1, 'x', 'a number x'), 'tanh': (1, 1, 'x', 'a number x'),
+    'asinh': (1, 1, 'x', 'a number x'), 'acosh': (1, 1, 'x', 'a number x'), 'atanh': (1, 1, 'x', 'a number x'),
+    'exp': (1, 1, 'x', 'a number x'), 'expm1': (1, 1, 'x', 'a number x'),
+    'log': (1, 2, 'x[, base]', 'a number x'), 'ln': (1, 2, 'x[, base]', 'a number x'),
+    'log2': (1, 1, 'x', 'a number x'), 'log10': (1, 1, 'x', 'a number x'), 'log1p': (1, 1, 'x', 'a number x'),
+    'pow': (2, 2, 'x, y', 'x and y'), 'sqrt': (1, 1, 'x', 'a number x'), 'cbrt': (1, 1, 'x', 'a number x'),
+    'fabs': (1, 1, 'x', 'a number x'), 'floor': (1, 1, 'x', 'a number x'), 'ceil': (1, 1, 'x', 'a number x'),
+    'round': (1, 1, 'x', 'a number x'), 'trunc': (1, 1, 'x', 'a number x'), 'abs': (1, 1, 'x', 'a number x'),
+    'sign': (1, 1, 'x', 'a number x'), 'hypot': (1, 99, 'x1, x2, ...', 'at least one number'),
+    'dist': (4, 6, 'x1, y1, x2, y2[, z1, z2]', '4 or 6 coordinates (x1, y1, x2, y2)'),
+    'fmod': (2, 2, 'x, y', 'x and y'), 'remainder': (2, 2, 'x, y', 'x and y'), 'copysign': (2, 2, 'x, y', 'x and y'),
+    'fma': (3, 3, 'x, y, z', 'x, y and z'), 'degrees': (1, 1, 'x', 'a number x'), 'radians': (1, 1, 'x', 'a number x'),
+    'factorial': (1, 1, 'n', 'a number n'), 'gcd': (1, 99, 'a, b, ...', 'at least one number'), 'lcm': (1, 99, 'a, b, ...', 'at least one number'),
+    'isqrt': (1, 1, 'n', 'a number n'), 'comb': (2, 2, 'n, k', 'n and k'), 'perm': (2, 2, 'n, k', 'n and k'),
+    'isnan': (1, 1, 'x', 'a number x'), 'isinf': (1, 1, 'x', 'a number x'), 'isfinite': (1, 1, 'x', 'a number x'),
+    'isclose': (2, 2, 'a, b', 'a and b'), 'ldexp': (2, 2, 'x, i', 'x and i'), 'clamp': (3, 3, 'x, lo, hi', 'x, lo and hi'),
+    'lerp': (3, 3, 'a, b, t', 'a, b and t'),
+}
+
+def _call_signature_diags(toks):
+    """Check Render/Math calls for missing or extra arguments."""
+    out = []
+    n = len(toks)
+    for i in range(n - 3):
+        t = toks[i]
+        if getattr(t, 'type', None) != 'IDENT':
+            continue
+        obj = t.value
+        if obj not in ('Render', 'Math'):
+            continue
+        if toks[i + 1].type != '.' or toks[i + 2].type != 'IDENT':
+            continue
+        method = toks[i + 2].value
+        specs = _CALL_SPECS if obj == 'Render' else _MATH_SPECS
+        if method not in specs:
+            continue
+        mn, mx, sig, need = specs[method]
+        nxt = toks[i + 3]
+        if nxt.type != '(':
+            # a bare call name used as a statement, e.g. "Render.create"
+            prev = toks[i - 1] if i > 0 else None
+            standalone = prev is None or prev.type in (';', '{', '}', ')')
+            after = toks[i + 3]
+            if standalone and mn > 0 and after.line >= t.line:
+                msg = f"{obj}.{method} needs {need}: {obj}.{method}({sig})"
+                out.append(_diag('error', t.line, t.col, min(len(toks[i + 2].value) + t.col, (toks[i + 2].end or t.col + 1)), msg))
+            continue
+        # count arguments between matching parentheses
+        depth = 1
+        j = i + 4
+        commas = 0
+        arg_tokens = 0
+        closed = False
+        while j < n:
+            tk = toks[j]
+            if tk.type in ('(', '[', '{'):
+                depth += 1
+            elif tk.type in (')', ']', '}'):
+                depth -= 1
+                if depth == 0:
+                    closed = True
+                    break
+            elif tk.type == ',' and depth == 1:
+                commas += 1
+            if tk.type not in ('EOF',):
+                arg_tokens += 1
+            j += 1
+        if not closed:
+            continue
+        argc = 0 if arg_tokens == 0 else commas + 1
+        if argc < mn:
+            msg = f"{obj}.{method} needs {need}: {obj}.{method}({sig})"
+            out.append(_diag('error', t.line, t.col, (toks[i + 2].end or t.col + 1), msg))
+        elif argc > mx:
+            msg = f"{obj}.{method} takes at most {mx} argument(s): {obj}.{method}({sig})"
+            out.append(_diag('error', t.line, t.col, (toks[i + 2].end or t.col + 1), msg))
+    return out
+
 def check_source(src, filename):
     """Live syntax check: parse errors (severity error) + IDEA-style warnings. Returns diagnostics list."""
     diags = []
@@ -90,6 +201,7 @@ def check_source(src, filename):
         return [_diag('error', ln, col, max(col+1, len(lt)+1), rest)]
     except Exception as e:
         return [_diag('error', 1, 1, 2, str(e))]
+    call_diags = _call_signature_diags(toks)
     try:
         ast = _parse(src, filename)
     except SyntaxError as e:
@@ -113,12 +225,15 @@ def check_source(src, filename):
                 b += 1
             if b - a > 1:
                 col, end = a + 1, b + 1
-        return [_diag('error', ln, col, max(end, col+1), msg)]
+        if call_diags and "expected ';'" in msg:
+            return call_diags
+        return [_diag('error', ln, col, max(end, col+1), msg)] + call_diags
     except Exception as e:
         return [_diag('error', 1, 1, 2, str(e))]
+    diags.extend(call_diags)
     # ---- warnings from AST + tokens ----
     # project class index: className -> [relative .nova paths defining it] (for auto-import)
-    _builtins = {"String", "Object", "System", "Math", "println", "print", "len", "push", "pop", "range", "type", "str", "int", "float", "bool", "list", "dict", "set", "clock", "random", "sqrt", "floor", "ceil", "abs", "min", "max", "pow", "Memory", "Glfw", "Shader", "GpuBuffer", "NovaError"}
+    _builtins = {"String", "Object", "System", "Math", "Render", "println", "print", "len", "push", "pop", "range", "type", "str", "int", "float", "bool", "list", "dict", "set", "clock", "random", "sqrt", "floor", "ceil", "abs", "min", "max", "pow", "Memory", "Glfw", "GLFW", "Gl", "Shader", "Gpu", "GpuBuffer", "NovaError"}
     import re as _re3
     _class_index = {}
     try:
@@ -349,6 +464,7 @@ def check_source(src, filename):
     return diags
 
 def run_source(src, filename, vm=None):
+    os.environ['NOVA_OUTPUT_DIR'] = ROOT
     interp = Interpreter()
     if vm:
         interp.debug_config = {"trace": vm.get('trace', False), "suspend_on_start": vm.get('suspend', False), "breakpoints": vm.get('breakpoints', {})}

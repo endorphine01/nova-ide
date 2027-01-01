@@ -1,5 +1,6 @@
 # Nova interpreter
 import math, os, random as _random, time as _time
+from .render import NovaCanvas, RenderHandle, parse_color
 
 class NovaError(Exception): pass
 class ReturnEx(Exception):
@@ -371,7 +372,7 @@ class Interpreter:
           "floor": u(m.floor), "ceil": u(m.ceil), "trunc": u(m.trunc), "round": u(rnd),
           "sign": lambda a: (1 if A(a,0)>0 else -1 if A(a,0)<0 else 0),
           "hypot": lambda a: m.hypot(*[num(x) for x in a]),
-          "dist": lambda a: m.dist(*[num(x) for x in a]),
+          "dist": lambda a: m.hypot(A(a,2)-A(a,0),A(a,3)-A(a,1)) if len(a)==4 else m.hypot(A(a,3)-A(a,0),A(a,4)-A(a,1),A(a,5)-A(a,2)) if len(a)==6 else (_ for _ in ()).throw(NovaError("dist needs 4 or 6 numbers (x1,y1,x2,y2)")),
           "fmod": b2(m.fmod), "remainder": b2(m.remainder), "copysign": b2(m.copysign),
           "fma": lambda a: m.fma(A(a,0),A(a,1),A(a,2)) if hasattr(m,"fma") else A(a,0)*A(a,1)+A(a,2),
           "degrees": u(m.degrees), "radians": u(m.radians),
@@ -400,6 +401,65 @@ class Interpreter:
             return NovaBuiltin(name, lambda interp,args,kw,_f=fn: _f(args))
         raise NovaError(f"Math has no member '{name}'")
 
+    # ================= basic 2D render library =================
+    def _render_call(self,fn,args):
+        try:
+            return fn(*args)
+        except NovaError:
+            raise
+        except Exception as e:
+            raise NovaError("Render: "+str(e))
+
+    def render_create(self,args):
+        if len(args)<2: raise NovaError("Render.canvas(width, height) needs width and height")
+        try:
+            w=int(args[0]); h=int(args[1])
+        except Exception:
+            raise NovaError("Render.canvas width and height must be numbers")
+        if w<1 or h<1: raise NovaError("Render.canvas width and height must be positive")
+        if w>8192 or h>8192: raise NovaError("Render.canvas size too large (max 8192 x 8192)")
+        c=NovaCanvas(w,h)
+        if len(args)>=3: self._render_call(c.clear,[args[2]])
+        self._render_active=c
+        return c
+
+    def canvas_member(self,c,name):
+        if name=="width": return c.w
+        if name=="height": return c.h
+        M={
+          "clear": c.clear, "pixel": c.pixel, "getPixel": c.get_pixel,
+          "rect": c.rect, "fillRect": c.rect,
+          "roundRect": c.roundRect, "roundedRect": c.roundRect,
+          "circle": c.circle, "ellipse": c.ellipse, "ring": c.ring,
+          "line": c.line, "polyline": c.polyline, "polygon": c.polygon,
+          "triangle": c.triangle, "arc": c.arc,
+          "linearGradient": c.linearGradient, "radialGradient": c.radialGradient,
+          "toWindow": c.to_window, "save": c.save,
+        }
+        if name in M:
+            fn=M[name]
+            return NovaBuiltin(name, lambda interp,args,kw,_f=fn: interp._render_call(_f,args))
+        raise NovaError(f"canvas has no member '{name}'")
+
+    def render_member(self,name):
+        if name in ("canvas","create","surface","new"):
+            return NovaBuiltin("Render."+name, lambda interp,args,kw: interp.render_create(args))
+        if name=="color":
+            return NovaBuiltin("Render.color", lambda interp,args,kw: list(interp._render_call(parse_color,[args[0] if args else "black"])))
+        if name=="use":
+            def _use(interp,args,kw):
+                if not args or not isinstance(args[0],NovaCanvas): raise NovaError("Render.use needs a canvas")
+                interp._render_active=args[0]; return args[0]
+            return NovaBuiltin("Render.use", _use)
+        if name=="active":
+            return getattr(self,"_render_active",None)
+        c=getattr(self,"_render_active",None)
+        if c is None:
+            # no canvas yet: create a default 800x600 canvas so Render.rect(...) works directly
+            c=NovaCanvas(800,600)
+            self._render_active=c
+        return self.canvas_member(c,name)
+
     def make_global_env(self):
         g=Env()
         def b(name,fn): g.define(name,NovaBuiltin(name,fn))
@@ -420,6 +480,7 @@ class Interpreter:
         for _mn,_mfn in _mf.items():
             b(_mn, lambda interp,args,kw,_f=_mfn: _f(args))
         g.define("Math", _MathHandle(self))
+        g.define("Render", RenderHandle())
         b("clock", lambda interp,args,kw: int((_time.time()-interp.start)*1000))
         b("exit", lambda interp,args,kw: (_ for _ in ()).throw(SystemExit(int(args[0]) if args else 0)))
         b("assert", lambda interp,args,kw: None if truthy(args[0]) else (_ for _ in ()).throw(NovaError("assertion failed: "+(display(args[1]) if len(args)>1 else ""))))
@@ -492,6 +553,8 @@ class Interpreter:
         if isinstance(v,dict): return "dict"
         if isinstance(v,Instance): return v.klass.name
         if isinstance(v,NovaClass): return "class"
+        if isinstance(v,NovaCanvas): return "Canvas"
+        if isinstance(v,RenderHandle): return "Render"
         if isinstance(v,Pointer): return "ref"
         return "function"
 
@@ -2728,6 +2791,8 @@ class Interpreter:
             raise NovaError(f"pointer has no member '{name}' (try .addr)")
         if isinstance(obj,_MemoryHandle): return self.memory_member(name)
         if isinstance(obj,_MathHandle): return self.math_member(name)
+        if isinstance(obj,RenderHandle): return self.render_member(name)
+        if isinstance(obj,NovaCanvas): return self.canvas_member(obj,name)
         if isinstance(obj,_GpuHandle): return self.gpu_member(name)
         if isinstance(obj,_GlfwHandle): return self.glfw_member(name,env)
         if isinstance(obj,_GlHandle): return self.gl_member(name,env)

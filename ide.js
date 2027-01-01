@@ -271,6 +271,7 @@ function autoIndentOnEnter(v, st, en, unit){
  return {value:v.slice(0,st)+ins+v.slice(en), caret:st+caret};
 }
 editor.addEventListener('keydown', function(e){
+ if(typeof completionHandleKey==='function' && completionHandleKey(e)) return;
  if(e.key!=='Enter' || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
  e.preventDefault();
  const r=autoIndentOnEnter(editor.value, editor.selectionStart, editor.selectionEnd);
@@ -933,6 +934,162 @@ $('#btnThemeExport').onclick=()=>{
  $('#themeExportOut').textContent=JSON.stringify({name:'custom',colors:t},null,2);
 };
 
+// ---- code completion popup (Math members + built-in functions) ----
+const NOVA_MATH_CONSTANTS=['PI','E','TAU','INF','NAN','SQRT2','SQRT1_2','LN2','LN10','LOG2E','LOG10E'];
+const NOVA_MATH_FUNCTIONS=['min','max','abs','random','sin','cos','tan','asin','acos','atan','atan2','sinh','cosh','tanh','asinh','acosh','atanh','exp','expm1','log','ln','log2','log10','log1p','pow','sqrt','cbrt','fabs','floor','ceil','trunc','round','sign','hypot','dist','fmod','remainder','copysign','fma','degrees','radians','factorial','gcd','lcm','isqrt','comb','perm','isnan','isinf','isfinite','isclose','ldexp','clamp','lerp'];
+const NOVA_BUILTINS=['print','println','len','str','toString','int','float','bool','type','input','readLine','range','clock','exit','assert','push','keys','values','delay','task','spawn','alo'];
+const NOVA_RENDER_METHODS=['canvas','create','surface','use','color','clear','pixel','getPixel','rect','fillRect','roundRect','roundedRect','circle','ellipse','ring','line','polyline','polygon','triangle','arc','linearGradient','radialGradient','toWindow','save'];
+const NOVA_RENDER_PROPS=['width','height','active'];
+const NOVA_RENDER_MEMBERS=NOVA_RENDER_METHODS.concat(NOVA_RENDER_PROPS);
+const NOVA_KEYWORDS=['fn','class','interface','extends','implements','public','private','protected','static','return','let','var','const','new','this','super','if','else','for','while','foreach','in','break','continue','switch','case','default','try','catch','finally','throw','import','as','true','false','null','void','int','float','double','long','bool','string','char','var'];
+let __compItems=[],__compSel=0,__compCtx=null;
+function ncEsc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function ensureCompletionPopup(){
+ let el=document.getElementById('novaComplete');
+ if(el) return el;
+ el=document.createElement('div'); el.id='novaComplete'; el.className='nova-complete hidden'; el.setAttribute('role','listbox');
+ document.body.appendChild(el);
+ el.addEventListener('mousedown',function(e){ e.preventDefault(); });
+ el.addEventListener('click',function(e){ const it=e.target.closest('.nc-item'); if(!it) return; const i=parseInt(it.getAttribute('data-i'),10); if(!isNaN(i)&&__compItems[i]) acceptCompletion(__compItems[i]); });
+ el.addEventListener('mouseover',function(e){ const it=e.target.closest('.nc-item'); if(!it) return; const i=parseInt(it.getAttribute('data-i'),10); if(!isNaN(i)&&i!==__compSel){ __compSel=i; markCompletionSel(); } });
+ return el;
+}
+function completionIcon(kind){ return kind==='constant'?'◆':kind==='keyword'?'◇':kind==='object'?'◈':'▷'; }
+function renderCompletionPopup(){
+ const el=ensureCompletionPopup();
+ el.innerHTML=__compItems.map(function(it,i){
+   const ic=completionIcon(it.kind);
+   return '<div class="nc-item'+(i===__compSel?' sel':'')+'" data-i="'+i+'"><span class="nc-ic '+it.kind+'">'+ic+'</span><span class="nc-name">'+ncEsc(it.label)+'</span><span class="nc-detail">'+ncEsc(it.detail||'')+'</span></div>';
+ }).join('');
+}
+function positionCompletionPopup(){
+ const pop=ensureCompletionPopup();
+ pop.classList.remove('hidden');
+ const pos=editor.selectionStart||0;
+ const before=editor.value.slice(0,pos);
+ const lines=before.split('\n');
+ const line=lines.length-1;
+ let col=lines[lines.length-1].replace(/\t/g,'    ').length;
+ const wr=editor.getBoundingClientRect();
+ const cs=getComputedStyle(editor);
+ const padL=parseFloat(cs.paddingLeft)||6, padT=parseFloat(cs.paddingTop)||12;
+ const lh=parseFloat(cs.lineHeight)||21;
+ const chW=(typeof _charWidth==='function')?_charWidth():8.06;
+ let x=wr.left+padL+col*chW-editor.scrollLeft;
+ let y=wr.top+padT+(line+1)*lh-editor.scrollTop+2;
+ const pr=pop.getBoundingClientRect();
+ if(x+pr.width>window.innerWidth-8) x=window.innerWidth-8-pr.width;
+ if(y+pr.height>window.innerHeight-8) y=wr.top+padT+line*lh-editor.scrollTop-pr.height-2;
+ pop.style.left=Math.max(8,x)+'px'; pop.style.top=Math.max(8,y)+'px';
+}
+function showCompletions(items){
+ __compItems=items; __compSel=0;
+ renderCompletionPopup(); positionCompletionPopup();
+}
+function markCompletionSel(){
+ const el=document.getElementById('novaComplete'); if(!el) return;
+ el.querySelectorAll('.nc-item').forEach(function(n,i){ n.classList.toggle('sel',i===__compSel); });
+ const sel=el.querySelector('.nc-item.sel'); if(sel&&sel.scrollIntoView) sel.scrollIntoView({block:'nearest'});
+}
+function hideCompletions(){
+ const el=document.getElementById('novaComplete'); if(el) el.classList.add('hidden');
+ __compCtx=null; __compItems=[]; __compSel=0;
+}
+function updateCompletions(){
+ const pos=editor.selectionStart||0;
+ if(pos!==editor.selectionEnd){ hideCompletions(); return; }
+ const before=editor.value.slice(0,pos);
+ const lineStart=before.lastIndexOf('\n')+1;
+ const lineText=before.slice(lineStart);
+ if(lineText.indexOf('//')>=0){ hideCompletions(); return; }
+ const lineStartText=editor.value.slice(lineStart, (editor.value.indexOf('\n',pos)<0?editor.value.length:editor.value.indexOf('\n',pos)));
+ const allQuotes=(lineStartText.match(/(^|[^\\])"/g)||[]).length;
+ if(allQuotes%2===1){ hideCompletions(); return; }
+ const mMember=before.match(/\b(?:Math|math|Render|render)\.([A-Za-z_][A-Za-z0-9_]*)?$/);
+ if(mMember){
+   const q=mMember[1]||'';
+   const ql=q.toLowerCase();
+   const items=[];
+   if(mMember[0][0].toLowerCase()==='r'){
+     NOVA_RENDER_PROPS.forEach(function(n){ if(n.toLowerCase().indexOf(ql)===0) items.push({label:n,kind:'constant',detail:'Render.'+n,insertText:n}); });
+     NOVA_RENDER_METHODS.forEach(function(n){ if(n.toLowerCase().indexOf(ql)===0) items.push({label:n,kind:'function',detail:'Render.'+n+'()',insertText:n}); });
+   } else {
+     NOVA_MATH_FUNCTIONS.forEach(function(n){ if(n.toLowerCase().indexOf(ql)===0) items.push({label:n,kind:'function',detail:'Math.'+n+'()',insertText:n}); });
+     NOVA_MATH_CONSTANTS.forEach(function(n){ if(n.toLowerCase().indexOf(ql)===0) items.push({label:n,kind:'constant',detail:'Math.'+n,insertText:n}); });
+   }
+   items.sort(function(a,b){ return a.label.toLowerCase().localeCompare(b.label.toLowerCase()); });
+   if(!items.length){ hideCompletions(); return; }
+   __compCtx={kind:'member',start:pos-q.length,query:q};
+   showCompletions(items);
+   return;
+ }
+ const mId=before.match(/[A-Za-z_][A-Za-z0-9_]*$/);
+ if(!mId){ hideCompletions(); return; }
+ const q=mId[0], ql=q.toLowerCase();
+ const items=[], seen={};
+ function add(it){ const k=it.label+'|'+it.kind; if(seen[k])return; seen[k]=1; items.push(it); }
+ const mathish=(ql==='math')||(ql.length>=3&&'math'.indexOf(ql)===0);
+ const renderish=(ql==='render')||(ql.length>=3&&'render'.indexOf(ql)===0);
+ if(mathish){
+   add({label:'Math',kind:'object',detail:'math library',insertText:'Math.'});
+   NOVA_MATH_FUNCTIONS.forEach(function(n){ add({label:n,kind:'function',detail:'Math.'+n+'()',insertText:n}); });
+   NOVA_MATH_CONSTANTS.forEach(function(n){ add({label:n,kind:'constant',detail:'Math.'+n,insertText:'Math.'+n}); });
+ } else if(renderish){
+   add({label:'Render',kind:'object',detail:'2D render library',insertText:'Render.'});
+   NOVA_RENDER_PROPS.forEach(function(n){ add({label:n,kind:'constant',detail:'Render.'+n,insertText:'Render.'+n}); });
+   NOVA_RENDER_METHODS.forEach(function(n){ add({label:n,kind:'function',detail:'Render.'+n+'()',insertText:'Render.'+n}); });
+ } else {
+   NOVA_MATH_FUNCTIONS.forEach(function(n){ if(n.toLowerCase().indexOf(ql)===0) add({label:n,kind:'function',detail:'Math.'+n+'()',insertText:n}); });
+   NOVA_RENDER_METHODS.forEach(function(n){ if(n.toLowerCase().indexOf(ql)===0) add({label:n,kind:'function',detail:'Render.'+n+'()',insertText:'Render.'+n}); });
+   NOVA_BUILTINS.forEach(function(n){ if(n.toLowerCase().indexOf(ql)===0) add({label:n,kind:'builtin',detail:'built-in',insertText:n}); });
+   NOVA_KEYWORDS.forEach(function(n){ if(n.toLowerCase().indexOf(ql)===0) add({label:n,kind:'keyword',detail:'keyword',insertText:n}); });
+   if('math'.indexOf(ql)===0) add({label:'Math',kind:'object',detail:'math library',insertText:'Math.'});
+   if('render'.indexOf(ql)===0) add({label:'Render',kind:'object',detail:'2D render library',insertText:'Render.'});
+   items.sort(function(a,b){ return a.label.toLowerCase().localeCompare(b.label.toLowerCase()); });
+ }
+ if(!items.length){ hideCompletions(); return; }
+ __compCtx={kind:'general',start:pos-q.length,query:q};
+ showCompletions(items);
+}
+function acceptCompletion(it){
+ if(!it||!__compCtx) return;
+ const v=editor.value, st=__compCtx.start, en=editor.selectionStart||0;
+ let text=it.insertText||it.label, caretOff=text.length;
+ if(it.kind==='function'||it.kind==='builtin'){
+   const base=(it.insertText&&it.insertText!==it.label)?it.insertText:it.label;
+   if(v.slice(en,en+1)==='('){ text=base; caretOff=text.length; }
+   else { text=base+'()'; caretOff=base.length+1; }
+ } else {
+   text=it.insertText||it.label; caretOff=text.length;
+ }
+ const wasObject=it.kind==='object';
+ window.__compSkip=true;
+ editor.value=v.slice(0,st)+text+v.slice(en);
+ editor.selectionStart=editor.selectionEnd=st+caretOff;
+ if(state.active) state.contents[state.active]=editor.value;
+ hideCompletions();
+ editor.focus();
+ editor.dispatchEvent(new Event('input',{bubbles:true}));
+ if(wasObject){ window.__compSkip=false; updateCompletions(); }
+}
+function completionHandleKey(e){
+ const el=document.getElementById('novaComplete');
+ if(e.ctrlKey && (e.key===' '||e.code==='Space')){ e.preventDefault(); updateCompletions(); return true; }
+ if(!el||el.classList.contains('hidden')||!__compItems.length) return false;
+ if(e.key==='ArrowDown'){ e.preventDefault(); __compSel=(__compSel+1)%__compItems.length; markCompletionSel(); return true; }
+ if(e.key==='ArrowUp'){ e.preventDefault(); __compSel=(__compSel-1+__compItems.length)%__compItems.length; markCompletionSel(); return true; }
+ if(e.key==='Enter'||e.key==='Tab'){
+   if(e.ctrlKey||e.metaKey||e.altKey||e.shiftKey||e.isComposing) return false;
+   e.preventDefault(); acceptCompletion(__compItems[__compSel]); return true;
+ }
+ if(e.key==='Escape'){ e.preventDefault(); hideCompletions(); return true; }
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'||e.key==='Home'||e.key==='End'){ hideCompletions(); return false; }
+ return false;
+}
+editor.addEventListener('mousedown', hideCompletions);
+editor.addEventListener('scroll', hideCompletions);
+editor.addEventListener('blur', function(){ setTimeout(hideCompletions,120); });
+
 // ---- toolbar wiring ----
 $('#btnRun').onclick=runProgram;
 $('#btnDebug').onclick=startDebug;
@@ -943,15 +1100,44 @@ $('#btnStepOver').onclick=()=>dbgStep('over');
 $('#btnStepInto').onclick=()=>dbgStep('into');
 $('#btnStepOut').onclick=()=>dbgStep('out');
 $('#btnStopDebug').onclick=()=>dbgStep('stop');
-$('#btnNew').onclick=()=>{
- const name='untitled_'+Date.now()+'.nova';
- state.contents[name]='// New Nova file\nfn main() {\n    print("Hello Nova!");\n}\n';
- if(!state.files.includes(name))state.files.push(name);
- state.active=name; state.tabs.push(name); editor.value=state.contents[name]; highlight(); renderProject(); renderTabs(); renderCrumbs();
-};
+function openNewClassDialog(){
+ const m=$('#modalNewClass'), inp=$('#newClassName');
+ if(!m||!inp) return;
+ inp.value=''; inp.classList.remove('invalid');
+ m.classList.remove('hidden');
+ setTimeout(function(){ inp.focus(); inp.select(); },0);
+}
+function createNewClass(){
+ const m=$('#modalNewClass'), inp=$('#newClassName');
+ if(!m||!inp) return;
+ const name=(inp.value||'').trim();
+ if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)){
+   inp.classList.add('invalid'); inp.focus();
+   logOut('Class name must start with a letter or _ and use letters, digits or _ only.');
+   return;
+ }
+ const path=name+'.nova';
+ m.classList.add('hidden');
+ if(state.files.includes(path)){ openFile(path); logOut('Class file already exists: '+path); return; }
+ const content='public class '+name+' {\n\n    public '+name+'() {\n    }\n\n    public static void main(String[] args) {\n        '+name+' obj = new '+name+'();\n    }\n}\n';
+ state.contents[path]=content;
+ if(!state.files.includes(path)) state.files.push(path);
+ if(!state.tabs.includes(path)) state.tabs.push(path);
+ state.active=path; editor.value=content; highlight(); renderProject(); renderTabs(); renderCrumbs();
+ saveTabFile(path).then(function(ok){ if(ok && typeof scheduleCheck==='function') scheduleCheck(); });
+}
+$('#btnNew').onclick=openNewClassDialog;
+if($('#btnNewClassOk')) $('#btnNewClassOk').onclick=createNewClass;
+if($('#btnNewClassCancel')) $('#btnNewClassCancel').onclick=function(){ $('#modalNewClass').classList.add('hidden'); };
+if($('#newClassName')){
+ $('#newClassName').addEventListener('keydown',function(e){
+   if(e.key==='Enter'){ e.preventDefault(); createNewClass(); }
+   else if(e.key==='Escape'){ e.preventDefault(); $('#modalNewClass').classList.add('hidden'); }
+ });
+}
 $('#btnCollapseAll').onclick=()=>{$$('#projectTree .dir').forEach(d=>d.classList.remove('open')); $('#projectTree ol').forEach(o=>o.style.display='none');};
 $$('.rt-tabs button').forEach(b=>b.onclick=()=>{$$('.rt-tabs button').forEach(x=>x.classList.toggle('active',x===b)); $$('.rt-pane').forEach(p=>p.classList.toggle('active',p.id==='rt-'+b.dataset.rt));});
-editor.addEventListener('input',()=>{highlight(); if(state.active)state.contents[state.active]=editor.value; scheduleCheck();});
+editor.addEventListener('input',()=>{highlight(); if(state.active)state.contents[state.active]=editor.value; scheduleCheck(); if(window.__compSkip){window.__compSkip=false;} else if(typeof updateCompletions==='function')updateCompletions();});
 editor.addEventListener('scroll',syncScroll);
 editor.addEventListener('click',updateStatus);
 editor.addEventListener('keyup',updateStatus);

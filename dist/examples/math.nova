@@ -1,0 +1,18 @@
+// Math built-ins: every function is a global and also on the Math object
+fn main() {
+    print("PI =", Math.PI, "E =", Math.E, "TAU =", Math.TAU);
+    print("sin/cos/tan:", sin(0), cos(0), tan(0));
+    print("asin/acos/atan/atan2:", asin(0), acos(1), atan(0), atan2(1, 1));
+    print("sinh/cosh/tanh:", sinh(0), cosh(0), tanh(0));
+    print("exp/log/log2/log10:", exp(0), log(Math.E), log2(8), log10(1000));
+    print("sqrt/cbrt/pow:", sqrt(16), cbrt(27), pow(2, 10));
+    print("floor/ceil/round/trunc:", floor(2.7), ceil(2.1), round(2.5), trunc(-2.7));
+    print("abs/sign/min/max:", abs(-5), sign(-5), min(3, 1, 2), max(3, 1, 2));
+    print("hypot/dist:", hypot(3, 4), dist(0, 0, 3, 4));
+    print("degrees/radians:", degrees(Math.PI), radians(180));
+    print("factorial/gcd/lcm:", factorial(5), gcd(12, 18), lcm(4, 6));
+    print("isqrt/comb/perm:", isqrt(17), comb(5, 2), perm(5, 2));
+    print("isnan/isinf/isfinite:", isnan(Math.NAN), isinf(Math.INF), isfinite(1));
+    print("clamp/lerp:", clamp(15, 0, 10), lerp(0, 10, 0.5));
+    print("fmod/copysign/fma:", fmod(7, 3), copysign(3, -1), fma(2, 3, 4));
+}

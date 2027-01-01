@@ -687,6 +687,7 @@
    'PYMODULE'),
   ('nova_lang.lexer', 'E:\\nova ide\\nova_lang\\lexer.py', 'PYMODULE'),
   ('nova_lang.parser', 'E:\\nova ide\\nova_lang\\parser.py', 'PYMODULE'),
+  ('nova_lang.render', 'E:\\nova ide\\nova_lang\\render.py', 'PYMODULE'),
   ('nturl2path',
    'C:\\Users\\pc1\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\nturl2path.py',
    'PYMODULE'),
