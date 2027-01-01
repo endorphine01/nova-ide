@@ -620,3 +620,14 @@ input[type=checkbox]{border-radius:3px !important}
 .modal-box.jb-theme .jb-dlg-right{overflow-y:auto !important}
 #modalSettings .jb-dlg-right::-webkit-scrollbar,#modalTheme .jb-dlg-right::-webkit-scrollbar{width:10px}
 #modalSettings .jb-dlg-right::-webkit-scrollbar-thumb,#modalTheme .jb-dlg-right::-webkit-scrollbar-thumb{background:#3f4247;border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+
+/* ===== fix pill checkboxes (square, aligned, single line) ===== */
+.jb-chip{white-space:nowrap !important;flex-wrap:nowrap !important;line-height:1.2 !important}
+.jb-chip input[type=checkbox]{-webkit-appearance:none !important;appearance:none !important;flex:0 0 15px !important;width:15px !important;height:15px !important;margin:0 !important;padding:0 !important;border-radius:3px !important;border:1.5px solid #55585f !important;background:#3b3d42 !important;cursor:pointer;position:relative;vertical-align:middle}
+.jb-chip input[type=checkbox]:checked{background:#3574f0 !important;border-color:#3574f0 !important}
+.jb-chip input[type=checkbox]:checked::after{content:"" !important;position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.jb-row .jb-chip{justify-self:start}
+
+/* chip labels must be inline-flex (later CSS forced block) */
+.jb-chip{display:inline-flex !important;align-items:center !important;gap:7px !important}
+.jb-chip input[type=checkbox]{display:inline-block !important;flex:0 0 15px !important;width:15px !important;height:15px !important}
