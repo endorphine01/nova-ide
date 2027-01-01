@@ -124,6 +124,21 @@ def check_source(src, filename):
     def tok_of(name, nth=0):
         occ = idents.get(name, [])
         return occ[nth] if len(occ) > nth else (occ[0] if occ else None)
+    _type_toks = {"int","float","double","bool","string","void","auto","long","short","byte","char","uint","ulong","var","let","const"}
+    def _decl_tok(name, counter):
+        # find declaration occurrence(s): IDENT name preceded by var/let/const/type (optionally [])
+        cnt = counter[0]; counter[0] += 1
+        found = []
+        for ki, t in enumerate(toks):
+            if t.type == 'IDENT' and t.value == name:
+                j = ki - 1
+                while j >= 0 and toks[j].type in ('[', ']'):
+                    j -= 1
+                if j >= 0 and (toks[j].value in _type_toks or toks[j].type == 'IDENT'):
+                    found.append(t)
+        if found:
+            return found[min(cnt, len(found)-1)]
+        return tok_of(name)
     def warn_at(tok, msg):
         if tok is not None:
             diags.append(_diag('warning', tok.line, tok.col, max(tok.end or tok.col+1, tok.col+1), msg))
@@ -135,18 +150,19 @@ def check_source(src, filename):
             if tag == 'class': classes.append(node)
             elif tag == 'block': blocks.append(node)
             elif tag == 'decl' and len(node) >= 3:
+                _decl_count = [0]
                 for entry in (node[2] or []):
                     if isinstance(entry, (list, tuple)) and entry:
                         nm = entry[0]
                         if isinstance(nm, str) and nm != '_' and len(idents.get(nm, [])) <= 1:
-                            warn_at(tok_of(nm), "Local variable '%s' is never used" % nm)
+                            warn_at(_decl_tok(nm, _decl_count), "Local variable '%s' is never used" % nm)
             elif tag == 'fn' and len(node) >= 4:
                 fname = node[1] if len(node) > 1 else ''
                 for prm in (node[2] or []):
                     if isinstance(prm, (list, tuple)) and prm:
                         nm = prm[0]
                         if isinstance(nm, str) and nm not in ('_', 'args') and fname != 'main' and len(idents.get(nm, [])) <= 1:
-                            warn_at(tok_of(nm), "Parameter '%s' is never used" % nm)
+                            warn_at(_decl_tok(nm, [0]), "Parameter '%s' is never used" % nm)
             for ch in node[1:]:
                 walk(ch)
         elif isinstance(node, (list, tuple)):
@@ -156,6 +172,21 @@ def check_source(src, filename):
         cname = cls[1] if len(cls) > 1 else '?'
         members = cls[4] if len(cls) > 4 else []
         seen = {}
+        def _sig(mem):
+            try:
+                if mem[0] in ('fn', 'ctor', 'kernel'):
+                    params = mem[2] or []
+                    types = []
+                    for prm in params:
+                        if isinstance(prm, (list, tuple)) and len(prm) >= 2:
+                            types.append(str(prm[1]) if prm[1] is not None else '?')
+                        else:
+                            types.append('?')
+                    if any(t != '?' for t in types):
+                        return tuple(types)
+                    return len(params)
+            except Exception: pass
+            return -1
         for item in members:
             try: vis, mem = item[0], item[1]
             except Exception: continue
@@ -164,7 +195,7 @@ def check_source(src, filename):
             if mtag == 'field':
                 nm = mem[1]
                 if vis == 'private' and len(idents.get(nm, [])) <= 1:
-                    warn_at(tok_of(nm), "Field '%s' is never used" % nm)
+                    warn_at(_decl_tok(nm, [0]), "Field '%s' is never used" % nm)
                 kind = 'field'
             elif mtag in ('fn', 'kernel'):
                 nm = mem[1]; kind = 'method'
@@ -172,7 +203,8 @@ def check_source(src, filename):
                 nm = mem[1]; kind = 'constructor'
             else:
                 continue
-            if nm in seen:
+            _key = (kind, nm, _sig(mem) if kind in ('method', 'constructor') else -1)
+            if _key in seen:
                 # locate 2nd definition-ish occurrence: IDENT followed by '(' (methods) else nth occurrence
                 cand = None
                 occ = idents.get(nm, [])
@@ -191,24 +223,41 @@ def check_source(src, filename):
                     cand = occ[1] if len(occ) > 1 else (occ[0] if occ else None)
                 warn_at(cand, "%s '%s' is already defined in class '%s'" % (kind.capitalize(), nm, cname))
             else:
-                seen[nm] = True
-    # unreachable code after return/throw/break/continue in same block
-    ptr = [0]
+                seen[_key] = True
+    # unreachable code after return/throw/break/continue in same block (token-range per block)
     TERMS = ('return', 'throw', 'break', 'continue')
+    _bi = [0]
+    def _block_range():
+        # next '{' at/after _bi -> (start_idx, end_idx_exclusive of matching '}')
+        k = _bi[0]
+        while k < len(toks) and toks[k].type != '{':
+            k += 1
+        if k >= len(toks): return None
+        depth = 0; j = k
+        while j < len(toks):
+            if toks[j].type == '{': depth += 1
+            elif toks[j].type == '}':
+                depth -= 1
+                if depth == 0: break
+            j += 1
+        _bi[0] = j + 1
+        return (k, j)
     for blk in blocks:
         stmts = blk[1] if len(blk) > 1 else []
+        rng = _block_range()
+        if rng is None: break
+        _bs, _be = rng
         for si, st in enumerate(stmts):
             if isinstance(st, tuple) and st and st[0] in TERMS and si + 1 < len(stmts):
                 term = st[0]
-                k = ptr[0]
-                while k < len(toks) and toks[k].type != term and toks[k].value != term:
+                k = _bs
+                while k < _be and toks[k].value != term and toks[k].type != term:
                     k += 1
-                while k < len(toks) and toks[k].type != ';':
+                while k < _be and toks[k].type != ';':
                     k += 1
-                nxt = toks[k+1] if k + 1 < len(toks) else None
+                nxt = toks[k+1] if k + 1 < _be else None
                 if nxt is not None and nxt.type != '}':
                     warn_at(nxt, 'Unreachable code')
-                ptr[0] = k + 1
                 break
     return diags
 

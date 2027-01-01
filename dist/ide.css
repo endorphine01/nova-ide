@@ -104,7 +104,7 @@ select:focus,input:focus{outline:1px solid var(--accent);border-color:var(--acce
 #lineNumbers{flex:0 0 52px;overflow:hidden;padding:10px 10px 10px 0;text-align:right;font-family:var(--mono-font);font-size:13px;line-height:19px;color:#4d5158;user-select:none}
 #lineNumbers .ln{cursor:pointer;padding-right:2px;border-radius:3px}
 #lineNumbers .ln:hover{color:var(--fg)}
-#lineNumbers .ln.bp{color:#fff;background:var(--bp);border-radius:50%;margin:2px 0}
+#lineNumbers .ln.bp{color:#fff;background:var(--bp);border-radius:3px}
 #lineNumbers .ln.cur{background:rgba(53,116,240,.22);color:#fff}
 #editor,#highlight{margin:0;padding:10px 16px 10px 4px;font-family:var(--mono-font);font-size:13px;line-height:19px;tab-size:4;white-space:pre;overflow:auto}
 #editor{flex:1;background:transparent;color:transparent;caret-color:var(--fg);border:none;outline:none;resize:none;z-index:2}
@@ -675,9 +675,14 @@ input[type=checkbox]{border-radius:3px !important}
 /* ===== IDEA-style diagnostics: squiggles, gutter markers, problems ===== */
 #highlight .sq-err{ text-decoration:underline wavy #ff5f56 1px; text-underline-offset:3px; }
 #highlight .sq-warn{ text-decoration:underline wavy #e8b93e 1px; text-underline-offset:3px; }
-#lineNumbers .ln.has-error::before{ content:"✘"; color:#ff5f56; float:left; margin-left:-2px; font-size:11px; line-height:21px; }
-#lineNumbers .ln.has-warn::before{ content:"⚠"; color:#e8b93e; float:left; margin-left:-2px; font-size:11px; line-height:21px; }
-.tab-prob{ margin-left:4px; font-size:10px; font-weight:700; color:#ff5f56; white-space:nowrap; }
+#lineNumbers .ln{display:flex;align-items:center;justify-content:flex-end;gap:4px}
+#lineNumbers .ln .gdot{flex:0 0 auto;width:7px;height:7px;border-radius:50%;display:none}
+#lineNumbers .ln.has-error .gdot{display:block;background:#ff5f56}
+#lineNumbers .ln.has-warn .gdot{display:block;background:#e8b93e}
+
+.tab-prob{ margin-left:4px; font-size:10px; font-weight:700; white-space:nowrap; }
+.tab-prob .tp-err{ color:#ff5f56; }
+.tab-prob .tp-warn{ color:#e8b93e; }
 .prob-row{ display:flex; align-items:center; gap:8px; padding:4px 8px; cursor:pointer; font-family:var(--mono-font); font-size:12.5px; white-space:nowrap; }
 .prob-row:hover{ background:var(--hover); }
 .prob-ic{ flex:0 0 16px; text-align:center; font-size:13px; }
@@ -685,3 +690,24 @@ input[type=checkbox]{border-radius:3px !important}
 .prob-msg{ color:var(--fg); overflow:hidden; text-overflow:ellipsis; }
 .prob-loc{ margin-left:auto; color:var(--dim); font-size:11.5px; padding-left:12px; }
 .sb-err{ color:#ff5f56; } .sb-warn{ color:#e8b93e; }
+
+/* ===== diagnostic hover popup + quick fixes ===== */
+.diag-hover{ position:fixed; z-index:9998; min-width:250px; max-width:420px; background:#2b2d30; border:1px solid #45484f; border-radius:8px; box-shadow:0 8px 28px rgba(0,0,0,.55); padding:10px 0 8px; color:var(--fg); font-size:12.5px; }
+.diag-hover.hidden{ display:none; }
+.dh-head{ display:flex; align-items:center; gap:8px; padding:0 12px 8px; border-bottom:1px solid #3a3d42; flex-wrap:wrap; }
+.dh-sev{ font-weight:700; font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+.dh-sev.dh-err{ color:#ff5f56; } .dh-sev.dh-warn{ color:#e8b93e; }
+.dh-msg{ color:var(--fg); }
+.dh-tok{ font-family:var(--mono-font); background:#3a3d42; border-radius:4px; padding:1px 6px; font-size:12px; }
+.dh-fixes{ padding:6px 6px 0; display:flex; flex-direction:column; }
+.dh-fix{ display:flex; align-items:center; gap:8px; text-align:left; background:none; border:none; color:var(--fg); font-size:12.5px; padding:6px 8px; border-radius:5px; cursor:pointer; font-family:inherit; }
+.dh-fix:hover{ background:#3574f0; color:#fff; }
+.dh-key{ margin-left:auto; color:#9aa0a6; font-size:11px; }
+.dh-fix:hover .dh-key{ color:#dbe7ff; }
+
+/* ===== problems pill (top-right of editor) ===== */
+#probPill{ position:absolute; top:8px; right:14px; z-index:6; display:flex; align-items:center; gap:8px; background:#2b2d30; border:1px solid #45484f; border-radius:999px; padding:3px 12px; font-size:12px; font-weight:700; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.4); }
+#probPill.hidden{ display:none; }
+#probPill .pp-err{ color:#ff5f56; } #probPill .pp-warn{ color:#e8b93e; } #probPill .pp-ok{ color:#57ab5a; }
+.prob-file{ padding:6px 10px; color:var(--dim); font-size:12px; border-bottom:1px solid var(--border); }
+.prob-file span{ color:var(--fg); margin-left:8px; }

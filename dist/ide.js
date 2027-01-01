@@ -148,14 +148,28 @@ function tagLines(){
   el.classList.toggle('has-warn',!errs[n]&&!!warns[n]);
  });
 }
+function badgeHTML(list){
+ const e=(list||[]).filter(function(d){return d.severity==='error';}).length;
+ const w=(list||[]).filter(function(d){return d.severity!=='error';}).length;
+ if(!e&&!w) return '';
+ return (e?'<span class="tp-err">\u26a0 '+e+'</span>':'')+(w?'<span class="tp-warn">'+(e?' ':'')+'\u26a0 '+w+'</span>':'');
+}
+function badgeTitle(list){
+ const e=(list||[]).filter(function(d){return d.severity==='error';}).length;
+ const w=(list||[]).filter(function(d){return d.severity!=='error';}).length;
+ return e+' error(s), '+w+' warning(s)';
+}
 function tagTabProblems(){
  const bar=$('#editorTabs'); if(!bar||!state.active) return;
  const tab=bar.querySelector('.tab[data-path="'+state.active.replace(/"/g,'')+'"]');
  if(!tab) return;
- const e=(__diags||[]).filter(function(d){return d.severity==='error';}).length;
- const w=(__diags||[]).filter(function(d){return d.severity!=='error';}).length;
+ const list=(state._diagByFile&&state._diagByFile[state.active])||[];
+ const e=list.filter(function(d){return d.severity==='error';}).length;
+ const w=list.filter(function(d){return d.severity!=='error';}).length;
  let badge=tab.querySelector('.tab-prob');
- if(e||w){ if(!badge){badge=document.createElement('span'); badge.className='tab-prob'; tab.appendChild(badge);} badge.textContent=(e?e+'\u26a0 ':'')+(w&&!e?w+'\u26a0':''); badge.title=e+' error(s), '+w+' warning(s)'; }
+ if(e||w){ if(!badge){badge=document.createElement('span'); badge.className='tab-prob'; tab.appendChild(badge);}
+  badge.innerHTML=badgeHTML(list);
+  badge.title=e+' error(s), '+w+' warning(s)'; }
  else if(badge) badge.remove();
 }
 function renderProblemsPane(){
@@ -167,7 +181,14 @@ function renderProblemsPane(){
  if(cnt){ cnt.innerHTML=errs.length?'<span class="sb-err">&#10008; '+errs.length+'</span>':'';
    cnt.innerHTML+=(errs.length&&warns.length?'  ':'')+(warns.length?'<span class="sb-warn">&#9888; '+warns.length+'</span>':'');
    if(!errs.length&&!warns.length) cnt.textContent='0 problems'; }
+ const pill=document.getElementById('probPill');
+ if(pill){ const tot=errs.length+warns.length;
+  pill.innerHTML=tot?((errs.length?'<span class="pp-err">\u26a0 '+errs.length+'</span>':'')+(warns.length?'<span class="pp-warn">\u26a0 '+warns.length+'</span>':'')):'<span class="pp-ok">\u2713</span>';
+  pill.title=errs.length+' error(s), '+warns.length+' warning(s) \u2014 Highlight: All Problems';
+  pill.classList.toggle('hidden', !state.active);
+ }
  if(!list.length){ p.textContent='No problems'; return; }
+ p.innerHTML='<div class="prob-file">'+esc(state.active||'')+' <span>'+list.length+' problem'+(list.length===1?'':'s')+'</span></div><div class="prob-rows"></div>'; const rowsHost=p.querySelector('.prob-rows');
  let h='';
  list.slice().sort(function(a,b){return a.line-b.line||a.col-b.col;}).forEach(function(d){
   const ic=d.severity==='error'?'&#10008;':'&#9888;';
@@ -175,7 +196,7 @@ function renderProblemsPane(){
   const loc=(state.active||'')+':'+d.line+':'+d.col;
   h+='<div class="prob-row '+cls+'" data-line="'+d.line+'" data-col="'+d.col+'"><span class="prob-ic">'+ic+'</span><span class="prob-msg">'+esc(d.message||'')+'</span><span class="prob-loc">'+esc(loc)+'</span></div>';
  });
- p.innerHTML=h;
+ rowsHost.innerHTML=h;
  p.querySelectorAll('.prob-row').forEach(function(r){
   r.onclick=function(){ gotoDiagLine(+r.dataset.line,+r.dataset.col); };
  });
@@ -206,13 +227,245 @@ async function runCheck(path){
  }catch(e){ /* keep last squiggles */ }
 }
 
+
+// ---- auto-close pairs, Enter expansion, auto-indent ----
+const PAIRS={'{':'}','(' :')','[':']','"':'"',"'":"'"};
+function _caretLineStart(v,pos){ const b=v.slice(0,pos); return b.lastIndexOf('\n')+1; }
+function _indentOf(line){ const m=line.match(/^[ \t]*/); return m?m[0]:''; }
+editor.addEventListener('beforeinput', function(e){
+ if(e.inputType!=='insertText'&&e.inputType!=='insertParagraph') return;
+ const v=editor.value, st=editor.selectionStart, en=editor.selectionEnd;
+ if(st!==en) return; // selection replace: let default happen
+ const ch=e.data||'';
+ if(e.inputType==='insertParagraph'){
+   const ls=_caretLineStart(v,st); const line=v.slice(ls, v.indexOf('\n',st)<0?v.length:v.indexOf('\n',st));
+   const before=v.slice(ls,st), after=v.slice(st);
+   const ind=_indentOf(line);
+   // "{ | }"  -> expand to three lines
+   if(before.trimEnd().endsWith('{') && after.trimStart().startsWith('}')){
+     e.preventDefault();
+     const inner=ind+'    ';
+     const nl=v.indexOf('\n',st);
+     const closeLineStart=nl<0?v.length:nl+1;
+     const closeLineEnd=v.indexOf('\n',closeLineStart)<0?v.length:v.indexOf('\n',closeLineStart);
+     const insert='\n'+inner+'\n'+ind;
+     editor.value=v.slice(0,st)+insert+v.slice(st);
+     const cp=st+1+inner.length; // end of middle (indented) line
+     editor.selectionStart=editor.selectionEnd=cp;
+     editor.dispatchEvent(new Event('input',{bubbles:true}));
+   } else if(before.trimEnd().endsWith('{') || before.trimEnd().endsWith('(') || before.trimEnd().endsWith('[')){
+     // extra indent after opener
+     e.preventDefault();
+     const ins='\n'+ind+'    ';
+     editor.value=v.slice(0,st)+ins+v.slice(st);
+     const cp=st+ins.length;
+     editor.selectionStart=editor.selectionEnd=cp;
+     editor.dispatchEvent(new Event('input',{bubbles:true}));
+   } else if(after.trimStart().startsWith('}') && before.trim()===''){
+     // dedent closing brace line: replace leading indent with one level less
+     e.preventDefault();
+     const ded=ind.replace(/    $/,'').replace(/\t$/,'');
+     const rest=v.slice(st, v.indexOf('\n',st)<0?v.length:v.indexOf('\n',st));
+     const ins='\n'+ded;
+     editor.value=v.slice(0,st)+ins+v.slice(st);
+     const cp=st+ins.length;
+     editor.selectionStart=editor.selectionEnd=cp;
+     editor.dispatchEvent(new Event('input',{bubbles:true}));
+   }
+   return;
+ }
+ if(e.inputType==='insertText'){
+   // typing a closer over the auto-inserted closer: step over it
+   if((ch==='}'||ch===')'||ch===']') && v[st]===ch){
+     e.preventDefault(); editor.selectionStart=editor.selectionEnd=st+1; return;
+   }
+   if((ch==='"'||ch==="'") && v[st]===ch){
+     e.preventDefault(); editor.selectionStart=editor.selectionEnd=st+1; return;
+   }
+   const close=PAIRS[ch]; if(!close) return;
+   // don't auto-close in comments / strings: crude check - skip if inside a // comment on this line
+   const ls=_caretLineStart(v,st); const lineBefore=v.slice(ls,st);
+   if(lineBefore.indexOf('//')>=0) return;
+   e.preventDefault();
+   editor.value=v.slice(0,st)+ch+close+v.slice(st);
+   editor.selectionStart=editor.selectionEnd=st+1;
+   editor.dispatchEvent(new Event('input',{bubbles:true}));
+ }
+});
+// auto-format: reindent whole file, brace on same line (Java style in the request example)
+function formatCode(src){
+ const lines=String(src||'').split('\n');
+ const out=[]; let indent=0;
+ const IND='    ';
+ let inBlockComment=false;
+ function stripSC(t){ return t.replace(/"(\\.|[^"\\])*"/g,'""').replace(/'(\\.|[^'\\])*'/g,"''").split('//')[0]; }
+ function braceDelta(code){ let d=0; for(const c of code){ if(c==='{')d++; else if(c==='}')d--; } return d; }
+ for(let raw of lines){
+   let line=raw.trim();
+   if(inBlockComment){ out.push(IND.repeat(Math.max(0,indent))+line); if(line.indexOf('*/')>=0) inBlockComment=false; continue; }
+   if(line===''){ out.push(''); continue; }
+   if(line.startsWith('/*')&&!line.includes('*/')){ out.push(IND.repeat(Math.max(0,indent))+line); inBlockComment=true; continue; }
+   const code=stripSC(line);
+   let leadClose=0;
+   for(let k=0;k<code.length;k++){ const c=code[k]; if(c==='}') leadClose++; else if(c===' '||c==='\t') continue; else break; }
+   const cur=Math.max(0, indent-leadClose);
+   // "} else {"/"} catch"/"} finally" attach to previous line
+   if(out.length && /^(else|catch|finally)\b/.test(line) && out[out.length-1].trimEnd().endsWith('}')){
+     const head=line.split('{')[0].trim();
+     out[out.length-1]=out[out.length-1].trimEnd()+' '+head+(line.includes('{')?' {':'');
+     indent=Math.max(0, indent+braceDelta(code)); continue;
+   }
+   out.push(IND.repeat(cur)+line);
+   indent=Math.max(0, indent+braceDelta(code));
+ }
+ return out.join('\n');
+}
+function applyFormat(){
+ const v=editor.value; const st=editor.selectionStart;
+ const f=formatCode(v); if(f===v) return;
+ editor.value=f; if(state.active) state.contents[state.active]=f;
+ // restore caret roughly by line/col
+ const lines=v.slice(0,st).split('\n'); const ln=lines.length-1, col=lines[ln].length;
+ const fl=f.split('\n'); let off=0; for(let k=0;k<Math.min(ln,fl.length-1);k++) off+=fl[k].length+1;
+ off+=Math.min(col, fl[Math.min(ln,fl.length-1)]?fl[Math.min(ln,fl.length-1)].length:0);
+ editor.selectionStart=editor.selectionEnd=Math.min(f.length,off);
+ editor.dispatchEvent(new Event('input',{bubbles:true}));
+}
+
+
+// ---- diagnostic hover popup + quick fixes (IDEA-style) ----
+let __hoverEl=null, __hoverTimer=null, __hoverDiag=null, __hoverPos=null;
+function ensureHover(){
+ let el=document.getElementById('novaDiagHover');
+ if(el) return el;
+ el=document.createElement('div'); el.id='novaDiagHover'; el.className='diag-hover hidden';
+ document.body.appendChild(el);
+ el.addEventListener('mouseenter',function(){ if(__hoverTimer){clearTimeout(__hoverTimer); __hoverTimer=null;} });
+ el.addEventListener('mouseleave', hideDiagHover);
+ return el;
+}
+function diagAt(clientX, clientY){
+ // map mouse -> editor char offset via highlight layer geometry
+ const wr=editor.getBoundingClientRect(); if(!wr) return null;
+ const pre=hlPre.getBoundingClientRect();
+ const lh=21, chW=8.06; // ~13.5px mono
+ // use scroll offsets + padding
+ const x=clientX-wr.left+editor.scrollLeft-6;
+ const y=clientY-wr.top+editor.scrollTop-12;
+ const line=Math.floor(y/lh)+1;
+ const col=Math.floor(x/chW)+1;
+ if(line<1||col<1) return null;
+ const hit=(__diags||[]).filter(function(d){ return d.line===line && col>=(d.col||1)-0 && col<=(d.end||(d.col||1)+1)+1; });
+ return hit.length?hit[0]:null;
+}
+function quickFixesFor(d){
+ const fixes=[]; const msg=d.message||'';
+ const src=editor.value; const lines=src.split('\n');
+ const li=Math.min(Math.max(d.line-1,0),lines.length-1);
+ const lineText=lines[li]||'';
+ const tok=lineText.slice((d.col||1)-1, Math.max((d.col||1), (d.end||(d.col||1)+1)-1))||'';
+ const off0=src.split('\n').slice(0,li).reduce(function(a,l){return a+l.length+1;},0)+((d.col||1)-1);
+ const off1=off0+tok.length;
+ function replaceTok(text){
+   return function(){ editor.focus(); editor.value=src.slice(0,off0)+text+src.slice(off1); editor.selectionStart=editor.selectionEnd=off0+text.length; state.contents[state.active]=editor.value; editor.dispatchEvent(new Event('input',{bubbles:true})); hideDiagHover(); };
+ }
+ if(/is already defined/.test(msg)&&/^Method /.test(msg)){
+   fixes.push({label:'Remove duplicate method', apply:function(){
+     const ls=lineText; const lineStart=off0-(d.col-1);
+     let end=src.indexOf('\n',lineStart); if(end<0) end=src.length; else end=end+1;
+     editor.focus(); editor.value=src.slice(0,lineStart)+src.slice(end);
+     state.contents[state.active]=editor.value; editor.dispatchEvent(new Event('input',{bubbles:true})); hideDiagHover();
+   }});
+ }
+ if(/never used/.test(msg)&&tok){
+   if(/Field /.test(msg)) fixes.push({label:'Remove unused field', apply:function(){
+     const lineStart=off0-(d.col-1); let end=src.indexOf('\n',lineStart); if(end<0) end=src.length; else end=end+1;
+     editor.focus(); editor.value=src.slice(0,lineStart)+src.slice(end);
+     state.contents[state.active]=editor.value; editor.dispatchEvent(new Event('input',{bubbles:true})); hideDiagHover();
+   }});
+   else if(/Local variable|Parameter/.test(msg)) fixes.push({label:'Remove declaration', apply:function(){
+     const lineStart=off0-(d.col-1); let end=src.indexOf('\n',lineStart); if(end<0) end=src.length; else end=end+1;
+     editor.focus(); editor.value=src.slice(0,lineStart)+src.slice(end);
+     state.contents[state.active]=editor.value; editor.dispatchEvent(new Event('input',{bubbles:true})); hideDiagHover();
+   }});
+ }
+ if(/Unreachable code/.test(msg)){
+   fixes.push({label:'Remove unreachable statement', apply:function(){
+     const ls=off0-(d.col-1); let end=src.indexOf('\n',ls); if(end<0) end=src.length; else end=end+1;
+     editor.focus(); editor.value=src.slice(0,ls)+src.slice(end);
+     state.contents[state.active]=editor.value; editor.dispatchEvent(new Event('input',{bubbles:true})); hideDiagHover();
+   }});
+ }
+ if(/expected ';'/.test(msg)){
+   fixes.push({label:"Add ';' at end of line", apply:function(){
+     const le=off0-(d.col-1)+lineText.length;
+     editor.focus(); editor.value=src.slice(0,le)+';'+src.slice(le);
+     state.contents[state.active]=editor.value; editor.dispatchEvent(new Event('input',{bubbles:true})); hideDiagHover();
+   }});
+ }
+ if(/expected '\}'/.test(msg)||/unterminated block/.test(msg)){
+   fixes.push({label:'Add closing brace', apply:function(){
+     editor.focus(); editor.value=src.replace(/\s+$/,'')+'\n}\n';
+     state.contents[state.active]=editor.value; editor.dispatchEvent(new Event('input',{bubbles:true})); hideDiagHover();
+   }});
+ }
+ if(/unterminated string/.test(msg)){
+   fixes.push({label:'Close string here', apply:function(){
+     const le=off0-(d.col-1)+lineText.length;
+     editor.focus(); editor.value=src.slice(0,le)+'"'+src.slice(le);
+     state.contents[state.active]=editor.value; editor.dispatchEvent(new Event('input',{bubbles:true})); hideDiagHover();
+   }});
+ }
+ if(tok && /^[A-Za-z_]/.test(tok)){
+   fixes.push({label:'Rename to new name...', apply:function(){
+     hideDiagHover(); editor.focus();
+     editor.setSelectionRange(off0,off1);
+   }});
+ }
+ return fixes;
+}
+function showDiagHover(d, x, y){
+ const el=ensureHover(); __hoverDiag=d;
+ const sev=d.severity==='error'?'Error':'Warning';
+ const tok=((editor.value.split('\n')[d.line-1]||'').slice((d.col||1)-1, Math.max((d.col||1),(d.end||(d.col||1)+1)-1))||'');
+ let h='<div class="dh-head"><span class="dh-sev '+(d.severity==='error'?'dh-err':'dh-warn')+'">'+sev+'</span><span class="dh-msg">'+esc(d.message||'')+'</span>'+(tok?'<span class="dh-tok">'+esc(tok)+'</span>':'')+'</div>';
+ const fixes=quickFixesFor(d);
+ if(fixes.length){
+   h+='<div class="dh-fixes">';
+   fixes.forEach(function(f,i){ h+='<button type="button" class="dh-fix" data-fix="'+i+'">'+esc(f.label)+'<span class="dh-key">Alt+Enter</span></button>'; });
+   h+='</div>';
+ }
+ el.innerHTML=h;
+ el.querySelectorAll('.dh-fix').forEach(function(b){
+   b.onclick=function(){ const f=fixes[+b.dataset.fix]; if(f) f.apply(); };
+ });
+ el.classList.remove('hidden');
+ const pad=8, W=el.offsetWidth, H=el.offsetHeight;
+ let left=Math.max(6,Math.min(window.innerWidth-W-6, x));
+ let top=y+14; if(top+H>window.innerHeight-6) top=y-H-14; if(top<6) top=6;
+ el.style.left=left+'px'; el.style.top=top+'px';
+}
+function hideDiagHover(){
+ const el=document.getElementById('novaDiagHover');
+ if(el) el.classList.add('hidden');
+ __hoverDiag=null;
+ if(__hoverTimer){clearTimeout(__hoverTimer); __hoverTimer=null;}
+}
+hlPre.addEventListener('mousemove', function(e){
+ const d=diagAt(e.clientX, e.clientY);
+ if(!d){ if(__hoverDiag) hideDiagHover(); return; }
+ if(__hoverDiag===d) return;
+ showDiagHover(d, e.clientX, e.clientY);
+});
+hlPre.addEventListener('mouseleave', hideDiagHover);
+
 function syncScroll(){hlPre.scrollTop=editor.scrollTop;hlPre.scrollLeft=editor.scrollLeft;linesEl.scrollTop=editor.scrollTop;}
 function renderLineNumbers(){
  const count=editor.value.split('\n').length;
  const name=curName(); const bps=(name&&state.bps[name])||[];
  let cur=-1;
  if(state.debug.on&&state.debug.line) cur=state.debug.line;
- let h=''; for(let k=1;k<=count;k++){const cls=['ln',bps.includes(k)?'bp':'',k===cur?'cur':''].join(' '); h+='<div class="'+cls+'" data-line="'+k+'">'+k+'</div>';}
+ let h=''; for(let k=1;k<=count;k++){const cls=['ln',bps.includes(k)?'bp':'',k===cur?'cur':''].join(' '); h+='<div class="'+cls+'" data-line="'+k+'"><span class="gdot"></span><span>'+k+'</span></div>';}
  linesEl.innerHTML=h;
  linesEl.querySelectorAll('.ln').forEach(el=>{el.onclick=()=>toggleBp(+el.dataset.line);});
 }
@@ -342,7 +595,7 @@ function openFile(path){
  if(state.active&&state.active!==path&&state.contents[state.active]!==undefined&&!isImagePath(state.active)) state.contents[state.active]=editor.value;
  if(!state.tabs.includes(path)) state.tabs.push(path);
  state.active=path; renderTabs(); renderProjectSelection(); /*rpcPushOnFile*/ try{if(typeof rpcPush==='function')setTimeout(rpcPush,250);}catch(e){}
- __diags=[]; renderProblemsPane();
+ __diags=[]; if(state._diagByFile) delete state._diagByFile[path]; renderProblemsPane();
  if(isImagePath(path)){ showImagePreview(path); renderStructure(); renderCrumbs(); return; }
  hideImagePreview();
  if(path in state.contents){editor.value=state.contents[path]; highlight(); scheduleCheck(); return renderStructure();}
@@ -362,6 +615,8 @@ function renderTabs(){
   const x=document.createElement('span'); x.className='close'; x.textContent='×'; x.dataset.tip='Close';
   x.onclick=(e)=>{e.stopPropagation(); if(typeof closeTabWithPrompt==='function')closeTabWithPrompt(p); else closeTab(p);};
   t.appendChild(x);
+  const _dl=(state._diagByFile&&state._diagByFile[p])||[];
+  if(_dl.length){ const _bd=document.createElement('span'); _bd.className='tab-prob'; _bd.innerHTML=badgeHTML(_dl); _bd.title=badgeTitle(_dl); t.appendChild(_bd); }
   t.onclick=(e)=>{ if(e.target===x) return; if(state.active!==p) openFile(p); };
   bar.appendChild(t);
  });
@@ -614,6 +869,7 @@ document.addEventListener('keydown',(e)=>{
  if(e.key==='F7'){e.preventDefault(); dbgStep('into');}
  if(e.shiftKey&&e.key==='F5'){e.preventDefault(); startDebug();}
  if(e.key==='s'&&(e.ctrlKey||e.metaKey)){e.preventDefault(); if(state.active)saveTabFile(state.active);}
+ if(e.shiftKey&&(e.ctrlKey||e.metaKey)&&(e.key==='F'||e.key==='f')){e.preventDefault(); applyFormat();}
 });
 
 
