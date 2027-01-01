@@ -19,22 +19,33 @@ const state={files:[],tabs:[],active:null,contents:{},bps:{},debug:{on:false},vm
 
 // ---- themes ----
 const THEMES={
- darcula:{bg:'#1e1f22',panel:'#26282c',fg:'#bcbec4',kw:'#cf8e6d',str:'#6aab73',num:'#2aacb8',com:'#7a7e85',cls:'#bcbec4',fn:'#56a8f5',accent:'#3574f0'},
- dracula:{bg:'#1e1f22',panel:'#26282c',fg:'#bcbec4',kw:'#cf8e6d',str:'#6aab73',num:'#2aacb8',com:'#7a7e85',cls:'#bcbec4',fn:'#56a8f5',accent:'#3574f0'},
- 'one-dark':{bg:'#282c34',panel:'#21252b',fg:'#abb2bf',kw:'#c678dd',str:'#98c379',num:'#d19a66',com:'#5c6370',cls:'#e5c07b',fn:'#61afef',accent:'#61afef'},
+ darcula:{bg:'#1e1f22',panel:'#26282c',panel2:'#2b2d30',fg:'#bcbec4',dim:'#6f737a',border:'#393b40',hover:'#2e3033',selection:'#2e436e',kw:'#cf8e6d',str:'#6aab73',num:'#2aacb8',com:'#7a7e85',cls:'#bcbec4',fn:'#56a8f5',accent:'#3574f0'},
+ dracula:{bg:'#282a36',panel:'#343746',panel2:'#3d4054',fg:'#f8f8f2',dim:'#9aa3c0',border:'#44475a',hover:'#3d4054',selection:'#44475a',kw:'#ff79c6',str:'#f1fa8c',num:'#bd93f9',com:'#6272a4',cls:'#8be9fd',fn:'#50fa7b',accent:'#ff79c6'},
+ 'one-dark':{bg:'#282c34',panel:'#21252b',panel2:'#323842',fg:'#abb2bf',dim:'#828997',border:'#3d434f',hover:'#333a45',selection:'#3e4451',kw:'#c678dd',str:'#98c379',num:'#d19a66',com:'#5c6370',cls:'#e5c07b',fn:'#61afef',accent:'#61afef'},
+ cappuccino:{bg:'#2b2118',panel:'#3a2d20',panel2:'#463627',fg:'#f5e9da',dim:'#b8a894',border:'#57432f',hover:'#4d3a28',selection:'#5c4630',kw:'#e8a87c',str:'#a8c686',num:'#e27d60',com:'#9b8b7a',cls:'#f2c94c',fn:'#85c7de',accent:'#d9a05b'},
  light:{bg:'#ffffff',panel:'#f0f0f0',fg:'#222222',kw:'#0000ff',str:'#067d17',num:'#1750eb',com:'#808080',cls:'#2c5f2d',fn:'#5a3fa0',accent:'#2470c5'},
  solarized:{bg:'#002b36',panel:'#073642',fg:'#93a1a1',kw:'#859900',str:'#2aa198',num:'#b58900',com:'#586e75',cls:'#268bd2',fn:'#268bd2',accent:'#268bd2'},
  'high-contrast':{bg:'#000000',panel:'#000000',fg:'#ffffff',kw:'#ffff00',str:'#00ff00',num:'#00ffff',com:'#bbbbbb',cls:'#00ffff',fn:'#ffff00',accent:'#00ff00'},
  monokai:{bg:'#272822',panel:'#3e3d32',fg:'#f8f8f2',kw:'#f92672',str:'#e6db74',num:'#ae81ff',com:'#75715e',cls:'#a6e22e',fn:'#a6e22e',accent:'#f92672'}
 };
+const THEME_LABELS={darcula:'Darcula',dracula:'Dracula','one-dark':'One Dark',cappuccino:'Cappuccino',light:'Light',solarized:'Solarized Dark','high-contrast':'High Contrast',monokai:'Monokai',custom:'Custom…'};
 function applyTheme(name,custom){
  const t=custom||state.customThemes[name]||THEMES[name]||THEMES.darcula;
  state.theme=name;
  const r=document.documentElement.style;
- r.setProperty('--bg',t.bg);r.setProperty('--editor-bg',t.bg);r.setProperty('--panel',t.panel);
- r.setProperty('--fg',t.fg);r.setProperty('--kw',t.kw);r.setProperty('--str',t.str);r.setProperty('--num',t.num);r.setProperty('--com',t.com);r.setProperty('--cls',t.cls);r.setProperty('--fn',t.fn);r.setProperty('--accent',t.accent);
- r.setProperty('--tab-active',t.bg);
- $('#sbTheme').textContent=name;
+ const set=(k,v)=>{ if(v) r.setProperty(k,v); };
+ set('--bg',t.bg); set('--editor-bg',t.editorBg||t.bg); set('--panel',t.panel);
+ set('--panel2',t.panel2); set('--fg',t.fg); set('--dim',t.dim);
+ set('--border',t.border); set('--hover',t.hover);
+ set('--row-sel',t.selection); set('--selection',t.selection);
+ set('--kw',t.kw); set('--str',t.str); set('--num',t.num); set('--com',t.com); set('--cls',t.cls); set('--fn',t.fn); set('--accent',t.accent);
+ set('--tab-active',t.tabActive||t.bg);
+ // JetBrains chrome aliases (used by the New UI rules)
+ set('--jb-bg',t.bg); set('--jb-panel',t.panel); set('--jb-panel2',t.panel2||t.panel);
+ set('--jb-hover',t.hover); set('--jb-border',t.border); set('--jb-sel',t.selection); set('--jb-accent',t.accent);
+ const lbl=THEME_LABELS[name]||name; const sb=document.getElementById('sbTheme'); if(sb) sb.textContent=lbl;
+ const dd=document.querySelector('#themeBtn .jb-dd-label'); if(dd) dd.textContent=lbl;
+ try{ localStorage.setItem('novaTheme',name); }catch(e){}
  highlight();
 }
 
@@ -339,7 +350,7 @@ $('#btnSettingsOk').onclick=()=>{
 // ---- theme editor ----
 function openThemeEditor(){
  const cur=state.customThemes[state.theme]||THEMES[state.theme]||THEMES.darcula;
- const fields=['bg','panel','fg','kw','str','num','com','cls','fn','accent'];
+ const fields=['bg','panel','fg','kw','str','num','com','cls','fn','accent','panel2','border','hover','selection','dim'];
  const box=$('#themeEditorFields'); box.innerHTML='';
  fields.forEach(k=>{const row=document.createElement('div'); row.className='theme-row';
   row.innerHTML='<label>'+k+'</label>';
@@ -432,8 +443,7 @@ initJBDropdown('themeBtn','themeMenu','themeSelect');
  try{const ct=JSON.parse(localStorage.getItem('novaCustomTheme')||'null'); if(ct)state.customThemes.custom=ct;}catch(e){}
  writeVmToUI();
  const savedTheme=localStorage.getItem('novaTheme')||'darcula';
- $('#themeSelect').value=THEMES[savedTheme]?savedTheme:'darcula';
- applyTheme(THEMES[savedTheme]?savedTheme:'darcula');
+ const _st=THEMES[savedTheme]?savedTheme:'darcula'; $('#themeSelect').value=_st; if(THEME_LABELS[_st]){var _tl=document.querySelector('#themeBtn .jb-dd-label'); if(_tl)_tl.textContent=THEME_LABELS[_st]; document.querySelectorAll('#themeMenu button').forEach(function(b){ b.classList.toggle('sel', b.dataset.val===_st); });} applyTheme(_st);
  $('#themeSelect').addEventListener('change',()=>localStorage.setItem('novaTheme',$('#themeSelect').value));
  editor.value='// Loading project...'; highlight();
  loadFiles().then(()=>{ if(state.active)state.contents[state.active]=editor.value; renderBps(); });
