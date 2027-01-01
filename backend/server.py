@@ -480,7 +480,8 @@ def run_source(src, filename, vm=None, debug_slot=None):
     if debug_slot is not None:
         debug_slot['interp'] = interp
     if vm:
-        interp.debug_config = {"trace": vm.get('trace', False), "suspend_on_start": vm.get('suspend', False), "breakpoints": vm.get('breakpoints', {})}
+        vm.setdefault('breakpoints', {})
+        interp.debug_config = vm
     import io, contextlib
     buf = io.StringIO()
     err = None
