@@ -10,8 +10,8 @@ class ThrowEx(Exception):
     def __init__(self,v): self.value=v
 
 class Cell:
-    __slots__=("value",)
-    def __init__(self,v=None): self.value=v
+    __slots__=("value","const")
+    def __init__(self,v=None): self.value=v; self.const=False
 
 class Env:
     def __init__(self,parent=None): self.vars={}; self.parent=parent
@@ -30,6 +30,7 @@ class Env:
     def set(self,name,value):
         c=self.lookup_cell(name)
         if c is None: raise NovaError(f"undefined variable '{name}'")
+        if c.const: raise NovaError(f"cannot assign to constant '{name}'")
         c.value=value
     def root(self):
         e=self
@@ -82,7 +83,8 @@ class NovaClass:
         self.fields={}    # name -> (type, init_expr, vis, env)
         self.statics={}
         self.ctor=None    # (func, vis)
-        self.operators={} # op symbol -> func
+        self.operators={} # binary op symbol -> func
+        self.unary_operators={} # unary op symbol -> func (operator -() / operator ++())
         self.interfaces=[]
     def all_methods(self):
         m={}
@@ -102,6 +104,12 @@ class NovaClass:
         k=self
         while k is not None:
             if op in k.operators: return k.operators[op], k
+            k=k.parent
+        return None,None
+    def find_unary_operator(self,op):
+        k=self
+        while k is not None:
+            if op in k.unary_operators: return k.unary_operators[op], k
             k=k.parent
         return None,None
     def find_field(self,name):
@@ -279,6 +287,7 @@ class Interpreter:
         self.native_libs={}
         self.unsafe_depth=0
         self.debug_config=None; self._dbg_depth=0; self._dbg_snapshot=[]; self._dbg_line_count=0
+        self._glsl_body_cache={}; self._glsl_expr_cache={}
 
     # ---------- entry ----------
     def run_source(self,src,filename="<stdin>",env=None,call_main=True):
@@ -324,10 +333,10 @@ class Interpreter:
     def make_global_env(self):
         g=Env()
         def b(name,fn): g.define(name,NovaBuiltin(name,fn))
-        b("print", lambda interp,args,kw: (print(*[interp.obj_to_string(a) if isinstance(a,Instance) else display(a) for a in args], sep=kw.get("sep"," "), end=kw.get("end","\n")), None)[1])
-        b("println", lambda interp,args,kw: (print(*[interp.obj_to_string(a) if isinstance(a,Instance) else display(a) for a in args]), None)[1])
+        b("print", lambda interp,args,kw: (print(*[interp.format_value(a) for a in args], sep=kw.get("sep"," "), end=kw.get("end","\n")), None)[1])
+        b("println", lambda interp,args,kw: (print(*[interp.format_value(a) for a in args]), None)[1])
         b("len", lambda interp,args,kw: len(args[0]) if isinstance(args[0],(str,list,dict)) else (_ for _ in ()).throw(NovaError("len() needs string/list/dict")))
-        b("str", lambda interp,args,kw: display(args[0]) if args else "")
+        b("str", lambda interp,args,kw: interp.format_value(args[0]) if args else "")
         b("toString", lambda interp,args,kw: interp.obj_to_string(args[0]))
         b("int", lambda interp,args,kw: interp.to_int(args[0]))
         b("float", lambda interp,args,kw: interp.to_float(args[0]))
@@ -433,6 +442,31 @@ class Interpreter:
             except Exception: raise NovaError(f"cannot convert '{v}' to float")
         raise NovaError(f"cannot convert {display(v)} to float")
 
+    def _unqualified_member(self,name,env):
+        """Find a field/static/method of 'this' when a name is used without 'this.'."""
+        tc=env.lookup_cell("this")
+        if tc is None or not isinstance(tc.value,Instance): return None
+        v=tc.value
+        if name in v.fields: return ("field",v,v.fields[name])
+        k=v.klass
+        while k is not None:
+            if name in k.statics: return ("static",k,k.statics[name])
+            k=k.parent
+        m,dc=v.klass.find_method(name)
+        if m is not None:
+            return ("method",v,BoundMethod(m[0],None,dc) if m[2] else BoundMethod(m[0],v,dc))
+        return None
+
+    def format_value(self,v):
+        """Render a value for print/str/+ : nested objects use their toString()."""
+        if isinstance(v,list):
+            return "["+", ".join(self.format_value(x) for x in v)+"]"
+        if isinstance(v,dict):
+            return "{"+", ".join(f"{self.format_value(k)}: {self.format_value(x)}" for k,x in v.items())+"}"
+        if isinstance(v,Instance):
+            return self.obj_to_string(v)
+        return display(v)
+
     def obj_to_string(self,v):
         if isinstance(v,Instance):
             m,dc=v.klass.find_method("toString")
@@ -509,8 +543,13 @@ class Interpreter:
                         raise NovaError(f"type error: '{vname}' declared string but got {display(val)}")
                     if dtype=="bool" and not isinstance(val,bool):
                         raise NovaError(f"type error: '{vname}' declared bool but got {display(val)}")
-                if vname in env.vars: env.vars[vname].value=val
-                else: env.define(vname,val)
+                cell=env.vars.get(vname)
+                if cell is not None:
+                    if cell.const: raise NovaError(f"cannot redeclare constant '{vname}'")
+                    cell.value=val
+                else:
+                    cell=env.define(vname,val)
+                if kw=="const": cell.const=True
             return None
         if kind=="exprstmt":
             # constructor super(...) handled in eval call
@@ -600,7 +639,9 @@ class Interpreter:
                     except BreakEx: pass
                     done=True; break
             if not done and default is not None:
-                for st in default: self.exec_stmt(st,env,filename)
+                try:
+                    for st in default: self.exec_stmt(st,env,filename)
+                except BreakEx: pass
             return None
         if kind=="try":
             _,trybody,catches,fin=s
@@ -902,8 +943,11 @@ class Interpreter:
             ev=win.event_queue.pop(0)
             kind=ev[0]; fn=win.callbacks.get(kind)
             if fn is None: continue
+            args=ev[1:]
+            params=getattr(fn,"params",None) or getattr(getattr(fn,"func",None),"params",None)
+            if params is not None: args=args[:len(params)]
             try:
-                self._call_callback(fn, ev[1:])
+                self._call_callback(fn, args)
             except NovaError as ex:
                 if 'missing argument' in str(ex):
                     self._call_callback(fn, [])
@@ -1499,9 +1543,13 @@ class Interpreter:
             k+=1
         return src[j+1:k]
     def _glsl_eval_body(self,body,vars_):
-        # tiny statement runner: only assignments + if/else with simple conditions
-        stmts=self._glsl_split(body)
-        return self._glsl_run_stmts(stmts,vars_)
+        return self._glsl_exec_stmts(self._glsl_compile_body(body),vars_)
+    def _glsl_compile_body(self,body):
+        prog=self._glsl_body_cache.get(body)
+        if prog is None:
+            prog=self._glsl_compile_stmts(self._glsl_split(body))
+            self._glsl_body_cache[body]=prog
+        return prog
     def _glsl_split(self,body):
         stmts=[]; cur=""; d=0
         for ch in body:
@@ -1515,11 +1563,12 @@ class Interpreter:
                 stmts.append(cur.strip()); cur=""; continue
         if cur.strip(): stmts.append(cur.strip())
         return [s for s in stmts if s]
-    def _glsl_run_stmts(self,stmts,vars_):
+    def _glsl_compile_stmts(self,stmts):
+        """Compile a GLSL statement list once into a small AST cache."""
+        out=[]
         for st in stmts:
             s=st.strip()
             if s.startswith("if"):
-                # if (cond) { ... } [else { ... }]
                 cond_end=s.find(")")
                 cond=s[s.find("(")+1:cond_end] if cond_end>0 else "true"
                 rest=s[cond_end+1:].strip() if cond_end>0 else ""
@@ -1531,57 +1580,151 @@ class Interpreter:
                     p=p.strip()
                     if p.startswith("{") and p.endswith("}"): return p[1:-1]
                     return p
-                taken=block_text(then_part) if self._glsl_truthy(self._glsl_eval(cond,vars_)) else block_text(else_part)
-                if taken: self._glsl_run_stmts(self._glsl_split(taken),vars_)
+                then_stmts=self._glsl_compile_stmts(self._glsl_split(block_text(then_part)))
+                else_stmts=self._glsl_compile_stmts(self._glsl_split(block_text(else_part))) if else_part else []
+                out.append(("if",self._glsl_compile_expr(cond),then_stmts,else_stmts))
                 continue
             if s=="return;" or s=="return": continue
             if "=" in s and not s.startswith("//"):
                 lhs,rhs=s.split("=",1)
                 lhs=lhs.strip().split()[-1] if lhs.strip() else ""
-                # strip trailing semicolon/brace noise
                 rhs=rhs.strip().rstrip(";").strip()
                 if rhs.endswith("}"): rhs=rhs[:-1].strip()
-                val=self._glsl_eval(rhs,vars_)
-                vars_[lhs]=val
+                out.append(("set",lhs,self._glsl_compile_expr(rhs)))
                 continue
-            # declaration: vec4 color = ...; / float x = ...;
+            # declaration without initializer: vec4 color; / float x;
             parts=s.rstrip(";").strip().split(None,1)
             if len(parts)==2 and parts[0] in ("float","int","vec2","vec3","vec4","mat4","bool"):
-                name_expr=parts[1]
-                if "=" in name_expr:
-                    nm,ex=name_expr.split("=",1)
-                    vars_[nm.strip()]=self._glsl_eval(ex.strip(),vars_)
-                else:
-                    vars_[name_expr.strip()]=0.0 if parts[0] in ("float","int") else [0.0,0.0,0.0,0.0]
-                continue
+                default=0.0 if parts[0] in ("float","int") else [0.0,0.0,0.0,0.0]
+                out.append(("decl",parts[1].strip(),default))
+        return out
+    def _glsl_exec_stmts(self,stmts,vars_):
+        for st in stmts:
+            k=st[0]
+            if k=="set": vars_[st[1]]=self._glsl_eval_ast(st[2],vars_)
+            elif k=="if":
+                branch=st[2] if self._glsl_truthy(self._glsl_eval_ast(st[1],vars_)) else st[3]
+                if branch: self._glsl_exec_stmts(branch,vars_)
+            else:
+                d=st[2]
+                vars_[st[1]]=list(d) if isinstance(d,list) else d
         return vars_
+    def _glsl_run_stmts(self,stmts,vars_):
+        return self._glsl_exec_stmts(self._glsl_compile_stmts(stmts),vars_)
     def _glsl_truthy(self,v):
         if isinstance(v,list): return any(bool(x) for x in v)
         return bool(v)
     def _glsl_eval(self,expr,vars_):
+        key=str(expr)
+        node=self._glsl_expr_cache.get(key)
+        if node is None:
+            node=self._glsl_compile_expr(key)
+            self._glsl_expr_cache[key]=node
+        return self._glsl_eval_ast(node,vars_)
+    def _glsl_compile_expr(self,expr):
+        """Parse a GLSL expression into an AST once (precedence matches the old string evaluator)."""
         expr=str(expr).strip().rstrip(";").strip()
+        if not expr: return ("num",0.0)
+        if expr=="true": return ("num",1.0)
+        if expr=="false": return ("num",0.0)
         # ternary
         if "?" in expr and ":" in expr:
-            # naive split on first ? and matching :
             qi=expr.find("?"); ci=expr.find(":",qi)
             if qi>0 and ci>qi:
-                c=self._glsl_eval(expr[:qi],vars_)
-                return self._glsl_eval(expr[qi+1:ci],vars_) if self._glsl_truthy(c) else self._glsl_eval(expr[ci+1:],vars_)
+                return ("tern",self._glsl_compile_expr(expr[:qi]),self._glsl_compile_expr(expr[qi+1:ci]),self._glsl_compile_expr(expr[ci+1:]))
         # comparison (return bool as float 1/0 for GLSL-ish use in conditions)
         for op in ("&&","||","==","!=",">=","<=",">","<"):
             idx=self._glsl_find_op(expr,op)
             if idx>0:
-                a=self._glsl_eval(expr[:idx],vars_); b=self._glsl_eval(expr[idx+len(op):],vars_)
-                if op=="&&": return 1.0 if (self._glsl_truthy(a) and self._glsl_truthy(b)) else 0.0
-                if op=="||": return 1.0 if (self._glsl_truthy(a) or self._glsl_truthy(b)) else 0.0
-                return 1.0 if self._glsl_cmp(op,a,b) else 0.0
-        # binary + - * / (respect simple left-to-right with * / precedence via recursion)
+                return ("bin",op,self._glsl_compile_expr(expr[:idx]),self._glsl_compile_expr(expr[idx+len(op):]))
+        # binary + - * / (left-to-right, * / bind first via recursion)
         for op in ("+","-","*","/"):
             idx=self._glsl_find_op(expr,op,for_arith=True)
             if idx>0:
-                a=self._glsl_eval(expr[:idx],vars_); b=self._glsl_eval(expr[idx+1:],vars_)
-                return self._glsl_arith(op,a,b)
-        return self._glsl_atom(expr,vars_)
+                return ("bin",op,self._glsl_compile_expr(expr[:idx]),self._glsl_compile_expr(expr[idx+1:]))
+        return self._glsl_compile_atom(expr)
+    def _glsl_compile_atom(self,expr):
+        expr=expr.strip()
+        if not expr: return ("num",0.0)
+        # swizzle: vec.xy / .x etc
+        if "." in expr and "(" not in expr.split(".",1)[0]:
+            base,sw=expr.split(".",1)
+            base=base.strip()
+            if base.replace("_","").isalnum() and sw.replace(".","").strip().isalpha():
+                return ("swizzle",base,sw)
+        # constructors vec2/vec3/vec4(..)
+        for fn,dim in (("vec4",4),("vec3",3),("vec2",2)):
+            if expr.startswith(fn+"(") and expr.endswith(")"):
+                inner=expr[len(fn)+1:-1]
+                parts=[self._glsl_compile_expr(p) for p in self._glsl_args(inner) if p.strip()!=""]
+                return ("vec",dim,parts)
+        if expr.startswith("float(") and expr.endswith(")"):
+            return ("float",self._glsl_compile_expr(expr[6:-1]))
+        if expr.startswith("int(") and expr.endswith(")"):
+            return ("int",self._glsl_compile_expr(expr[4:-1]))
+        if expr.startswith("(") and expr.endswith(")"):
+            return self._glsl_compile_expr(expr[1:-1])
+        # function calls: sin/cos/min/max/clamp/mix/length/normalize/dot
+        if "(" in expr and expr.endswith(")"):
+            fname=expr[:expr.find("(")].strip()
+            inner=expr[expr.find("(")+1:-1]
+            return ("call",fname,[self._glsl_compile_expr(p) for p in self._glsl_args(inner)])
+        try: return ("num",float(expr))
+        except Exception: pass
+        return ("var",expr)
+    def _glsl_eval_ast(self,node,vars_):
+        k=node[0]
+        if k=="num": return node[1]
+        if k=="var": return vars_.get(node[1],0.0)
+        if k=="bin":
+            op=node[1]
+            a=self._glsl_eval_ast(node[2],vars_); b=self._glsl_eval_ast(node[3],vars_)
+            if op=="&&": return 1.0 if (self._glsl_truthy(a) and self._glsl_truthy(b)) else 0.0
+            if op=="||": return 1.0 if (self._glsl_truthy(a) or self._glsl_truthy(b)) else 0.0
+            if op in ("==","!=",">=","<=",">","<"): return 1.0 if self._glsl_cmp(op,a,b) else 0.0
+            return self._glsl_arith(op,a,b)
+        if k=="tern":
+            return self._glsl_eval_ast(node[2],vars_) if self._glsl_truthy(self._glsl_eval_ast(node[1],vars_)) else self._glsl_eval_ast(node[3],vars_)
+        if k=="swizzle":
+            v=vars_.get(node[1],0.0); sw=node[2]
+            if isinstance(v,list):
+                idxmap={"x":0,"y":1,"z":2,"w":3,"r":0,"g":1,"b":2,"a":3}
+                if len(sw)==1:
+                    i=idxmap.get(sw,0); return v[i] if i<len(v) else 0.0
+                return [v[idxmap.get(c,0)] if idxmap.get(c,0)<len(v) else 0.0 for c in sw]
+            return v
+        if k=="vec":
+            dim=node[1]; vals=[self._glsl_eval_ast(p,vars_) for p in node[2]]
+            flat=[]
+            for v in vals:
+                if isinstance(v,list): flat.extend(v)
+                else: flat.append(float(v))
+            if len(flat)==1: flat=flat*dim
+            while len(flat)<dim: flat.append(flat[-1] if flat else 0.0)
+            return flat[:dim]
+        if k=="float": return float(self._glsl_eval_ast(node[1],vars_) or 0)
+        if k=="int": return float(int(self._glsl_eval_ast(node[1],vars_) or 0))
+        if k=="call":
+            fname=node[1]; args=[self._glsl_eval_ast(p,vars_) for p in node[2]]
+            if fname=="sin" and args: return math.sin(float(args[0][0] if isinstance(args[0],list) else args[0]))
+            if fname=="cos" and args: return math.cos(float(args[0][0] if isinstance(args[0],list) else args[0]))
+            if fname=="min" and len(args)>=2: return min(float(args[0]),float(args[1]))
+            if fname=="max" and len(args)>=2: return max(float(args[0]),float(args[1]))
+            if fname=="clamp" and len(args)>=3: return max(float(args[1]),min(float(args[2]),float(args[0][0] if isinstance(args[0],list) else args[0])))
+            if fname=="mix" and len(args)>=3:
+                a,b,t=args[0],args[1],float(args[2][0] if isinstance(args[2],list) else args[2])
+                if isinstance(a,list) and isinstance(b,list): return [x+(y-x)*t for x,y in zip(a,b)]
+                return float(a)+(float(b)-float(a))*t
+            if fname=="length" and args:
+                v=args[0]
+                return math.sqrt(sum(float(x)*float(x) for x in v)) if isinstance(v,list) else abs(float(v))
+            if fname=="dot" and len(args)>=2 and isinstance(args[0],list) and isinstance(args[1],list):
+                return sum(float(x)*float(y) for x,y in zip(args[0],args[1]))
+            if fname=="normalize" and args and isinstance(args[0],list):
+                L=math.sqrt(sum(float(x)*float(x) for x in args[0])) or 1.0
+                return [float(x)/L for x in args[0]]
+            return 0.0
+        return 0.0
     def _glsl_find_op(self,expr,op,for_arith=False):
         # find last occurrence at paren depth 0 outside strings (simple)
         depth=0; found=-1; i=0
@@ -1620,68 +1763,6 @@ class Interpreter:
         if op=="*": return a*b
         if op=="/": return a/b if b!=0 else 0.0
         return a
-    def _glsl_atom(self,expr,vars_):
-        expr=expr.strip()
-        if not expr: return 0.0
-        if expr=="true": return 1.0
-        if expr=="false": return 0.0
-        # swizzle: vec.xy / .xyz / .w etc - only when base is a plain identifier (not vec4(aPos, 1.0) float literal!)
-        if "." in expr and "(" not in expr.split(".",1)[0]:
-            base,sw=expr.split(".",1)
-            base=base.strip()
-            if base.replace("_","").isalnum() and (base in vars_ or sw.replace(".","").strip().isalpha()):
-                v=vars_.get(base,0.0)
-                if isinstance(v,list):
-                    idxmap={"x":0,"y":1,"z":2,"w":3,"r":0,"g":1,"b":2,"a":3}
-                    if len(sw)==1: return v[idxmap.get(sw,0)] if idxmap.get(sw,0)<len(v) else 0.0
-                    return [v[idxmap.get(c,0)] if idxmap.get(c,0)<len(v) else 0.0 for c in sw]
-                return v
-        # constructors vec2(..) vec3(..) vec4(..) mat4(..) float(..)
-        for fn,dim in (("vec4",4),("vec3",3),("vec2",2)):
-            if expr.startswith(fn+"(") and expr.endswith(")"):
-                inner=expr[len(fn)+1:-1]
-                parts=self._glsl_args(inner)
-                vals=[self._glsl_eval(p,vars_) for p in parts if p.strip()!=""]
-                flat=[]
-                for v in vals:
-                    if isinstance(v,list): flat.extend(v)
-                    else: flat.append(float(v))
-                # single scalar splat, or pad with zeros / repeat last
-                if len(flat)==1: flat=flat*dim
-                while len(flat)<dim: flat.append(flat[-1] if flat else 0.0)
-                return flat[:dim]
-        if expr.startswith("float(") and expr.endswith(")"): return float(self._glsl_eval(expr[6:-1],vars_) or 0)
-        if expr.startswith("int(") and expr.endswith(")"): return float(int(self._glsl_eval(expr[4:-1],vars_) or 0))
-        if expr.startswith("(") and expr.endswith(")"):
-            return self._glsl_eval(expr[1:-1],vars_)
-        # function calls: sin/cos/min/max/clamp/mix/length/normalize/dot
-        if "(" in expr and expr.endswith(")"):
-            fname=expr[:expr.find("(")].strip()
-            inner=expr[expr.find("(")+1:-1]
-            args=[self._glsl_eval(p,vars_) for p in self._glsl_args(inner)]
-            if fname=="sin" and args: return math.sin(float(args[0][0] if isinstance(args[0],list) else args[0]))
-            if fname=="cos" and args: return math.cos(float(args[0][0] if isinstance(args[0],list) else args[0]))
-            if fname=="min" and len(args)>=2: return min(float(args[0]),float(args[1]))
-            if fname=="max" and len(args)>=2: return max(float(args[0]),float(args[1]))
-            if fname=="clamp" and len(args)>=3: return max(float(args[1]),min(float(args[2]),float(args[0][0] if isinstance(args[0],list) else args[0])))
-            if fname=="mix" and len(args)>=3:
-                a,b,t=args[0],args[1],float(args[2][0] if isinstance(args[2],list) else args[2])
-                if isinstance(a,list) and isinstance(b,list): return [x+(y-x)*t for x,y in zip(a,b)]
-                return float(a)+(float(b)-float(a))*t
-            if fname=="length" and args:
-                v=args[0]
-                return math.sqrt(sum(float(x)*float(x) for x in v)) if isinstance(v,list) else abs(float(v))
-            if fname=="dot" and len(args)>=2 and isinstance(args[0],list) and isinstance(args[1],list):
-                return sum(float(x)*float(y) for x,y in zip(args[0],args[1]))
-            if fname=="normalize" and args and isinstance(args[0],list):
-                L=math.sqrt(sum(float(x)*float(x) for x in args[0])) or 1.0
-                return [float(x)/L for x in args[0]]
-        # number?
-        try: return float(expr)
-        except Exception: pass
-        # variable
-        if expr in vars_: return vars_[expr]
-        return 0.0
     def _glsl_args(self,inner):
         parts=[]; cur=""; d=0
         for ch in inner:
@@ -1788,13 +1869,16 @@ class Interpreter:
         clip=[]
         varyings_list=[]
         uniforms={k:(v if v is not None else 0.0) for k,v in prog.uniforms.items()}
+        vs_body=self._glsl_main_body(prog.vs.source) if prog.vs is not None and prog.vs.source else ""
+        fs_body=self._glsl_main_body(prog.fs.source) if prog.fs is not None and prog.fs.source else ""
+        vs_prog=self._glsl_compile_body(vs_body) if vs_body else None
+        fs_prog=self._glsl_compile_body(fs_body) if fs_body else None
         for v in verts:
-            vars_={}
-            vars_.update(uniforms)
+            vars_=uniforms.copy()
             vars_["position"]=list(v[:3]); vars_["aPos"]=list(v[:3]); vars_["inPos"]=list(v[:3])
             vars_["gl_Position"]=[0.0,0.0,0.0,1.0]
-            if prog.vs is not None:
-                try: self._glsl_eval_body(prog.vs.source and self._glsl_main_body(prog.vs.source) or "", vars_)
+            if vs_prog is not None:
+                try: self._glsl_exec_stmts(vs_prog, vars_)
                 except NovaError: pass
                 except Exception: pass
             pos=vars_.get("gl_Position", v)
@@ -1820,29 +1904,30 @@ class Interpreter:
             miny=max(0,int(min(a2[1],b2[1],c2[1]))); maxy=min(H-1,int(max(a2[1],b2[1],c2[1]))+1)
             denom=(b2[1]-c2[1])*(a2[0]-c2[0])+(c2[0]-b2[0])*(a2[1]-c2[1])
             if denom==0: continue
+            # interpolate only the varyings shared by all 3 vertices; decide types once per triangle
+            interp=[]
+            for kk in set(v0)|set(v1)|set(v2):
+                vals=(v0.get(kk,0.0),v1.get(kk,0.0),v2.get(kk,0.0))
+                if all(isinstance(x,list) for x in vals): interp.append((kk,vals,True))
+                elif all(isinstance(x,(int,float)) for x in vals): interp.append((kk,vals,False))
             for py in range(miny,maxy+1):
                 for px in range(minx,maxx+1):
                     w0=((b2[1]-c2[1])*(px-c2[0])+(c2[0]-b2[0])*(py-c2[1]))/denom
                     w1=((c2[1]-a2[1])*(px-c2[0])+(a2[0]-c2[0])*(py-c2[1]))/denom
                     w2=1-w0-w1
                     if w0<0 or w1<0 or w2<0: continue
-                    fvars={}
-                    fvars.update(uniforms)
-                    keys=set(v0.keys())|set(v1.keys())|set(v2.keys())
-                    for kk in keys:
-                        vals=[]
-                        for vv,ww in ((v0,w0),(v1,w1),(v2,w2)):
-                            x=vv.get(kk,0.0)
-                            vals.append(x)
-                        if all(isinstance(x,list) for x in vals):
-                            m=len(vals[0])
-                            fvars[kk]=[vals[0][j]*w0+vals[1][j]*w1+vals[2][j]*w2 if j<m else 0.0 for j in range(m)]
-                        elif all(isinstance(x,(int,float)) for x in vals):
-                            fvars[kk]=vals[0]*w0+vals[1]*w1+vals[2]*w2
+                    fvars=uniforms.copy()
+                    for kk,vals,is_vec in interp:
+                        a,b,c=vals
+                        if is_vec:
+                            m=len(a)
+                            fvars[kk]=[a[j]*w0+b[j]*w1+c[j]*w2 if j<m else 0.0 for j in range(m)]
+                        else:
+                            fvars[kk]=a*w0+b*w1+c*w2
                     fvars["gl_FragCoord"]=[float(px),float(py),0.0,1.0]
                     fvars["gl_FragColor"]=[0.0,0.0,0.0,1.0]
-                    if prog.fs is not None:
-                        try: self._glsl_eval_body(self._glsl_main_body(prog.fs.source), fvars)
+                    if fs_prog is not None:
+                        try: self._glsl_exec_stmts(fs_prog, fvars)
                         except Exception: pass
                     col=fvars.get("gl_FragColor",[0,0,0,1])
                     if "fragColor" in fvars: col=fvars["fragColor"]
@@ -2209,7 +2294,9 @@ class Interpreter:
                     klass.fields[fname]=(ftype,init,vis,env)
             elif m[0]=="opfn":
                 _,op,params,body=m
-                klass.operators[op]=NovaFunction("operator"+op,params,body,env,None,True,defining_class=klass)
+                fn=NovaFunction("operator"+op,params,body,env,None,True,defining_class=klass)
+                if len(params)==0: klass.unary_operators[op]=fn
+                else: klass.operators[op]=fn
             elif m[0]=="ctor":
                 _,cname,params,body=m
                 klass.ctor=(NovaFunction(cname,params,body,env,None,True,defining_class=klass),vis)
@@ -2280,7 +2367,14 @@ class Interpreter:
         if kind=="null": return None
         if kind=="var":
             # class names / builtins live in env chain too
-            return env.get(e[1])
+            name=e[1]
+            cell=env.lookup_cell(name)
+            if cell is not None: return cell.value
+            # Java/C++/C# style: methods and fields of the current class can be
+            # used without 'this.'
+            mem=self._unqualified_member(name,env)
+            if mem is not None: return mem[2]
+            raise NovaError(f"undefined variable '{name}'")
         if kind=="this":
             c=env.lookup_cell("this")
             if c is None: raise NovaError("'this' used outside a method")
@@ -2331,7 +2425,7 @@ class Interpreter:
             if op in ("-","!","~","++","--"):
                 unop = op
                 if isinstance(v,Instance):
-                    fn,dc=v.klass.find_operator(unop)
+                    fn,dc=v.klass.find_unary_operator(unop)
                     if fn is not None:
                         r=self.call_function(fn,[],this=v,defclass=dc)
                         if op in ("++","--"): self.assign_to(e[2],r,env,filename)
@@ -2360,7 +2454,7 @@ class Interpreter:
                 nv=RawPointer(old.addr+(sz if op=="++" else -sz),old.elem,old.mem)
                 self.assign_to(e[2],nv,env,filename); return old
             if isinstance(old,Instance):
-                fn,dc=old.klass.find_operator(op+"post" if False else op)
+                fn,dc=old.klass.find_unary_operator(op)
                 if fn is not None:
                     # postfix convention: operator++() with no args returns NEW value; Nova returns old like C#
                     r=self.call_function(fn,[],this=old,defclass=dc)
@@ -2441,7 +2535,7 @@ class Interpreter:
                 fn,dc=cand.klass.find_operator(op)
                 if fn is not None:
                     this_obj = cand
-                    return self.call_value(BoundMethod(fn,this_obj,dc),[lv,rv] if cand is not lv else [rv],None) if False else self.call_function(fn,[rv] if cand is lv else [lv],this=this_obj,defclass=dc)
+                    return self.call_function(fn,[rv] if cand is lv else [lv],this=this_obj,defclass=dc)
                 # also try "equals" for ==
                 if op=="==":
                     fn2,dc2=cand.klass.find_method("equals")
@@ -2450,7 +2544,7 @@ class Interpreter:
         if op=="==": return nova_equal(lv,rv)
         if op=="!=": return not nova_equal(lv,rv)
         if op=="+":
-            if isinstance(lv,str) or isinstance(rv,str): return display(lv)+display(rv)
+            if isinstance(lv,str) or isinstance(rv,str): return self.format_value(lv)+self.format_value(rv)
             if isinstance(lv,list) and isinstance(rv,list): return lv+rv
             if isinstance(lv,Instance) or isinstance(rv,Instance):
                 # allow via toString concatenation if either is string handled above; else error
@@ -2476,7 +2570,11 @@ class Interpreter:
             return lv/rv
         if op=="%":
             if rv==0: raise NovaError("division by zero (modulo)")
-            return lv%rv
+            # C/C++/Java remainder: the sign follows the dividend, not the divisor
+            if isinstance(lv,int) and isinstance(rv,int) and not isinstance(lv,bool) and not isinstance(rv,bool):
+                r=abs(lv)%abs(rv)
+                return -r if lv<0 else r
+            return math.fmod(lv,rv)
         raise NovaError(f"unknown operator {op}")
 
     def get_index(self,obj,idx):
@@ -2500,7 +2598,13 @@ class Interpreter:
     def assign_to(self,target,val,env,filename=None):
         kind=target[0]
         if kind=="var":
-            env.set(target[1],val); return val
+            name=target[1]
+            if env.lookup_cell(name) is not None:
+                env.set(name,val); return val
+            mem=self._unqualified_member(name,env)
+            if mem is not None and mem[0]=="field": mem[1].fields[name]=val; return val
+            if mem is not None and mem[0]=="static": mem[1].statics[name]=val; return val
+            env.set(name,val); return val
         if kind=="member":
             obj=self.eval(target[1],env,filename)
             self.set_member(obj,target[2],val,env); return val
@@ -2622,10 +2726,13 @@ class Interpreter:
             if parent is None: raise NovaError("no superclass")
             m,dc=parent.find_method(name)
             if m is not None:
-                if m[2]: return m[0]
+                self.check_vis(m[1],dc,env,name)
+                if m[2]: return BoundMethod(m[0],None,dc)
                 return BoundMethod(m[0],obj.instance,dc)
             f,dc2=parent.find_field(name)
-            if f is not None: return obj.instance.fields.get(name)
+            if f is not None:
+                self.check_vis(f[2],dc2,env,name)
+                return obj.instance.fields.get(name)
             raise NovaError(f"super has no member '{name}'")
         if isinstance(obj,Instance):
             # field first (subclass wins via merged dict)
@@ -2636,7 +2743,7 @@ class Interpreter:
             m,dc=obj.klass.find_method(name)
             if m is not None:
                 self.check_vis(m[1],dc,env,name)
-                if m[2]: return m[0]
+                if m[2]: return BoundMethod(m[0],None,dc)
                 return BoundMethod(m[0],obj,dc)
             # static via instance
             k=obj.klass
@@ -2650,6 +2757,7 @@ class Interpreter:
             m,dc=obj.find_method(name)
             if m is not None:
                 self.check_vis(m[1],dc,env,name)
+                if m[2]: return BoundMethod(m[0],None,dc)
                 return m[0]
             # constants stored as statics fallback
             k=obj.parent
@@ -2733,7 +2841,7 @@ class Interpreter:
             return wrap(f)
         if name=="clear": return wrap(lambda a: (lst.clear(), None)[1])
         if name=="join":
-            return wrap(lambda a: (a[0] if a else "").join(display(x) for x in lst))
+            return NovaBuiltin("join", lambda interp,args,kw,_l=lst: (args[0] if args else "").join(interp.format_value(x) for x in _l))
         if name=="reverse":
             return wrap(lambda a: list(reversed(lst)))
         if name=="copy": return wrap(lambda a: list(lst))
@@ -2856,6 +2964,8 @@ class Interpreter:
                 lenv.define(pname,self.eval(default,fn.env))
             else:
                 raise NovaError(f"missing argument '{pname}' for '{fn.name}'")
+        if len(args) > len(fn.params):
+            raise NovaError(f"too many arguments for '{fn.name}': expected {len(fn.params)}, got {len(args)}")
         self._dbg_depth=getattr(self,"_dbg_depth",0)+1
         _unsafe = getattr(fn,"is_unsafe",False)
         if _unsafe: self.unsafe_depth+=1
@@ -2882,10 +2992,15 @@ class Interpreter:
                 inst.fields[fname]=val
         if klass.ctor is not None:
             self.call_value(BoundMethod(klass.ctor[0],inst,klass),args,env)
-        elif args:
-            # try parent ctor
-            if klass.parent is not None and klass.parent.ctor is not None:
-                self.call_value(BoundMethod(klass.parent.ctor[0],inst,klass.parent),args,env)
-            else:
+        else:
+            # No constructor on this class: run the nearest parent constructor.
+            # With 0 args this matches Java/C# (parent no-arg ctor still runs).
+            k=klass.parent; pctor=None; owner=None
+            while k is not None:
+                if k.ctor is not None: pctor=k.ctor[0]; owner=k; break
+                k=k.parent
+            if pctor is not None:
+                self.call_value(BoundMethod(pctor,inst,owner),args,env)
+            elif args:
                 raise NovaError(f"class '{klass.name}' has no constructor taking {len(args)} args")
         return inst

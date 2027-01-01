@@ -294,6 +294,35 @@ editor.addEventListener('beforeinput', function(e){
  }
 });
 // auto-format: reindent whole file, brace on same line (Java style in the request example)
+function formatNova(source, unit = "    ") {
+  const eol = source.includes("\r\n") ? "\r\n" : "\n";
+  let depth = 0;
+  let inComment = false;
+
+  return source.split(/\r?\n/).map(raw => {
+    const line = raw.trim();
+    // A line starting with } goes one level back
+    const level = Math.max(0, depth - (line.startsWith("}") ? 1 : 0));
+    const result = inComment ? raw : line ? unit.repeat(level) + line : "";
+
+    // Count braces, ignoring those inside strings and comments
+    let quote = "";
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i], next = line[i + 1];
+      if (inComment) {
+        if (c === "*" && next === "/") { inComment = false; i++; }
+      } else if (quote) {
+        if (c === "\\") i++;
+        else if (c === quote) quote = "";
+      } else if (c === "/" && next === "/") break;
+      else if (c === "/" && next === "*") { inComment = true; i++; }
+      else if (c === '"' || c === "'") quote = c;
+      else if (c === "{") depth++;
+      else if (c === "}") depth = Math.max(0, depth - 1);
+    }
+    return result;
+  }).join(eol);
+}
 function formatCode(src){
  const lines=String(src||'').split('\n');
  const out=[]; let indent=0;
