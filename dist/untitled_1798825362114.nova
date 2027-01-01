@@ -1,0 +1,4 @@
+// New Nova file
+fn main() {
+    print("Hello Nova!");
+}
