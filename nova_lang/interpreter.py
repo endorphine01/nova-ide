@@ -457,6 +457,7 @@ class Interpreter:
         if c is None:
             # no canvas yet: create a default 800x600 canvas so Render.rect(...) works directly
             c=NovaCanvas(800,600)
+            c.auto_created=True
             self._render_active=c
         return self.canvas_member(c,name)
 

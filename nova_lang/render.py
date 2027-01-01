@@ -31,27 +31,31 @@ def parse_color(v):
     """Parse a color -> (r,g,b,a) bytes 0..255.
 
     Accepts: named color ("red"), "#rgb", "#rgba", "#rrggbb", "#rrggbbaa",
-    "rgb(r,g,b)", "rgba(r,g,b,a)", int 0xRRGGBB, or [r,g,b]/[r,g,b,a]
+    bare hex ("rrggbb", "0xrrggbb"), "rgb(r,g,b)", "rgba(r,g,b,a)",
+    int 0xRRGGBB / 0xRRGGBBAA, or [r,g,b]/[r,g,b,a]
     (floats 0..1 when all values <= 1, otherwise bytes 0..255).
     """
     if isinstance(v, str):
         s = v.strip().lower()
         if s in NAMED_COLORS:
             return NAMED_COLORS[s]
+        h = None
         if s.startswith("#"):
             h = s[1:]
+        elif s.startswith("0x"):
+            h = s[2:]
+        elif len(s) in (3, 4, 6, 8) and all(c in "0123456789abcdef" for c in s):
+            h = s
+        if h is not None:
             if len(h) == 3:
                 h = "".join(c * 2 for c in h) + "ff"
             elif len(h) == 4:
                 h = "".join(c * 2 for c in h)
             elif len(h) == 6:
                 h = h + "ff"
-            if len(h) != 8:
+            if len(h) != 8 or not all(c in "0123456789abcdef" for c in h):
                 raise ValueError("bad hex color: " + v)
-            try:
-                return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4, 6))
-            except Exception:
-                raise ValueError("bad hex color: " + v)
+            return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4, 6))
         if s.startswith("rgb"):
             inner = s[s.find("(") + 1:s.rfind(")")]
             parts = [p.strip() for p in inner.replace("/", ",").split(",") if p.strip()]
@@ -70,7 +74,11 @@ def parse_color(v):
     if isinstance(v, bool):
         raise ValueError("bad color: " + str(v))
     if isinstance(v, int):
-        return ((v >> 16) & 255, (v >> 8) & 255, v & 255, 255)
+        if v < 0 or v <= 0xFFFFFF:
+            return ((v >> 16) & 255, (v >> 8) & 255, v & 255, 255)
+        if v <= 0xFFFFFFFF:
+            return ((v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v & 255)
+        raise ValueError("bad color: " + str(v))
     if isinstance(v, (list, tuple)):
         if len(v) not in (3, 4):
             raise ValueError("color list needs 3 or 4 values")
@@ -112,10 +120,36 @@ class NovaCanvas:
         self.w = max(1, int(w))
         self.h = max(1, int(h))
         self.buf = bytearray(self.w * self.h * 4)
+        self.auto_created = False
 
     def __repr__(self):
         return f"<canvas {self.w}x{self.h}>"
     __str__ = __repr__
+
+    def crop_to_content(self):
+        """Trim transparent borders; keeps the drawn pixels at exact size."""
+        x0 = self.w; y0 = self.h; x1 = -1; y1 = -1
+        buf = self.buf; w = self.w
+        for y in range(self.h):
+            row = y * w * 4
+            for x in range(self.w):
+                if buf[row + x * 4 + 3] > 0:
+                    if x < x0: x0 = x
+                    if x > x1: x1 = x
+                    if y < y0: y0 = y
+                    if y > y1: y1 = y
+        if x1 < 0:
+            return self
+        nw = x1 - x0 + 1; nh = y1 - y0 + 1
+        if nw == self.w and nh == self.h:
+            return self
+        new = bytearray(nw * nh * 4)
+        for y in range(nh):
+            src = ((y0 + y) * self.w + x0) * 4
+            dst = y * nw * 4
+            new[dst:dst + nw * 4] = buf[src:src + nw * 4]
+        self.buf = new; self.w = nw; self.h = nh
+        return self
 
     def _blend(self, x, y, r, g, b, a):
         if x < 0 or y < 0 or x >= self.w or y >= self.h or a <= 0:
@@ -454,6 +488,8 @@ class NovaCanvas:
         return self
 
     def save(self, path="render.png"):
+        if getattr(self, "auto_created", False):
+            self.crop_to_content()
         p = str(path)
         if not os.path.isabs(p):
             base = os.environ.get("NOVA_OUTPUT_DIR") or ""
@@ -466,3 +502,212 @@ class NovaCanvas:
         with open(p, "wb") as f:
             f.write(self.to_png_bytes())
         return p
+
+def show_window(canvas, wait=True, title=None):
+    """Open a native Windows (Win32 GDI) window showing the canvas at 1:1 pixels.
+
+    wait=True blocks until the window is closed. wait=False opens it in a
+    background thread. Returns True when a window was created.
+    """
+    if os.name != "nt":
+        return False
+    if getattr(canvas, "_window_open", False):
+        return False
+    if getattr(canvas, "auto_created", False):
+        try:
+            canvas.crop_to_content()
+        except Exception:
+            pass
+    import ctypes, threading
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    gdi32 = ctypes.windll.gdi32
+    kernel32 = ctypes.windll.kernel32
+
+    w, h = int(canvas.w), int(canvas.h)
+    # composite RGBA over a dark background (GDI BITMAP is BGRA, alpha ignored)
+    bg = (30, 31, 34)
+    buf = canvas.buf
+    bgra = bytearray(w * h * 4)
+    for i in range(0, len(buf), 4):
+        a = buf[i + 3]
+        if a == 255:
+            r, g, b = buf[i], buf[i + 1], buf[i + 2]
+        elif a == 0:
+            r, g, b = bg
+        else:
+            inv = 255 - a
+            r = (buf[i] * a + bg[0] * inv) // 255
+            g = (buf[i + 1] * a + bg[1] * inv) // 255
+            b = (buf[i + 2] * a + bg[2] * inv) // 255
+        bgra[i] = b; bgra[i + 1] = g; bgra[i + 2] = r; bgra[i + 3] = 0
+
+    LRESULT = ctypes.c_ssize_t
+    WPARAM = ctypes.c_size_t
+    LPARAM = ctypes.c_ssize_t
+    WNDPROC = ctypes.WINFUNCTYPE(LRESULT, wintypes.HWND, wintypes.UINT, WPARAM, LPARAM)
+
+    class WNDCLASSW(ctypes.Structure):
+        _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", ctypes.c_void_p),
+                    ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int),
+                    ("hInstance", wintypes.HINSTANCE), ("hIcon", wintypes.HICON),
+                    ("hCursor", wintypes.HANDLE), ("hbrBackground", wintypes.HBRUSH),
+                    ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR)]
+
+    class RECT(ctypes.Structure):
+        _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                    ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+    class MINMAXINFO(ctypes.Structure):
+        _fields_ = [("ptReserved", wintypes.POINT), ("ptMaxSize", wintypes.POINT),
+                    ("ptMaxPosition", wintypes.POINT), ("ptMinTrackSize", wintypes.POINT),
+                    ("ptMaxTrackSize", wintypes.POINT)]
+
+    class BITMAPINFOHEADER(ctypes.Structure):
+        _fields_ = [("biSize", wintypes.DWORD), ("biWidth", ctypes.c_long),
+                    ("biHeight", ctypes.c_long), ("biPlanes", wintypes.WORD),
+                    ("biBitCount", wintypes.WORD), ("biCompression", wintypes.DWORD),
+                    ("biSizeImage", wintypes.DWORD), ("biXPelsPerMeter", ctypes.c_long),
+                    ("biYPelsPerMeter", ctypes.c_long), ("biClrUsed", wintypes.DWORD),
+                    ("biClrImportant", wintypes.DWORD)]
+
+    class BITMAPINFO(ctypes.Structure):
+        _fields_ = [("bmiHeader", BITMAPINFOHEADER), ("bmiColors", wintypes.DWORD * 3)]
+
+    user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, WPARAM, LPARAM]
+    user32.DefWindowProcW.restype = LRESULT
+    user32.RegisterClassW.argtypes = [ctypes.POINTER(WNDCLASSW)]
+    user32.RegisterClassW.restype = wintypes.ATOM
+    user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                                       ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                       wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, ctypes.c_void_p]
+    user32.CreateWindowExW.restype = wintypes.HWND
+    user32.AdjustWindowRectEx.argtypes = [ctypes.POINTER(RECT), wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    user32.LoadCursorW.argtypes = [wintypes.HINSTANCE, ctypes.c_void_p]
+    user32.LoadCursorW.restype = wintypes.HANDLE
+    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
+    user32.UpdateWindow.argtypes = [wintypes.HWND]
+    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
+    user32.BringWindowToTop.argtypes = [wintypes.HWND]
+    user32.DestroyWindow.argtypes = [wintypes.HWND]
+    user32.PostQuitMessage.argtypes = [ctypes.c_int]
+    user32.GetSystemMetrics.argtypes = [ctypes.c_int]
+    user32.GetSystemMetrics.restype = ctypes.c_int
+    user32.DefWindowProcW.restype = LRESULT
+    gdi32.StretchDIBits.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                    ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT, wintypes.DWORD]
+    gdi32.StretchDIBits.restype = ctypes.c_int
+
+    class PAINTSTRUCT(ctypes.Structure):
+        _fields_ = [("hdc", wintypes.HDC), ("fErase", wintypes.BOOL),
+                    ("rcPaint", RECT), ("fRestore", wintypes.BOOL),
+                    ("fIncUpdate", wintypes.BOOL), ("rgbReserved", ctypes.c_byte * 32)]
+
+    class MSG(ctypes.Structure):
+        _fields_ = [("hwnd", wintypes.HWND), ("message", wintypes.UINT),
+                    ("wParam", WPARAM), ("lParam", LPARAM), ("time", wintypes.DWORD),
+                    ("pt", wintypes.POINT), ("lPrivate", wintypes.DWORD)]
+
+    user32.BeginPaint.argtypes = [wintypes.HWND, ctypes.POINTER(PAINTSTRUCT)]
+    user32.BeginPaint.restype = wintypes.HDC
+    user32.EndPaint.argtypes = [wintypes.HWND, ctypes.POINTER(PAINTSTRUCT)]
+    user32.GetMessageW.argtypes = [ctypes.POINTER(MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+    user32.GetMessageW.restype = ctypes.c_int
+    user32.TranslateMessage.argtypes = [ctypes.POINTER(MSG)]
+    user32.DispatchMessageW.argtypes = [ctypes.POINTER(MSG)]
+    user32.DispatchMessageW.restype = LRESULT
+    kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+
+    hinst = kernel32.GetModuleHandleW(None)
+    class_name = "NovaRenderWindow_%d_%d" % (os.getpid(), id(canvas))
+    cursor = user32.LoadCursorW(None, ctypes.c_void_p(32512))
+
+    win_size = [0, 0]
+
+    def wndproc(hwnd, msg, wparam, lparam):
+        if msg == 0x0024 and win_size[0] > 0:  # WM_GETMINMAXINFO
+            mmi = ctypes.cast(lparam, ctypes.POINTER(MINMAXINFO)).contents
+            mmi.ptMinTrackSize.x = win_size[0]; mmi.ptMinTrackSize.y = win_size[1]
+            mmi.ptMaxTrackSize.x = win_size[0]; mmi.ptMaxTrackSize.y = win_size[1]
+            return 0
+        if msg == 0x000F:  # WM_PAINT
+            ps = PAINTSTRUCT()
+            hdc = user32.BeginPaint(hwnd, ctypes.byref(ps))
+            if hdc:
+                gdi32.StretchDIBits(hdc, 0, 0, w, h, 0, 0, w, h,
+                                    ctypes.cast(dib, ctypes.c_void_p), ctypes.byref(bmi), 0, 0x00CC0020)
+                user32.EndPaint(hwnd, ctypes.byref(ps))
+            return 0
+        if msg == 0x0014:  # WM_ERASEBKGND
+            return 1
+        if msg == 0x0100 and int(wparam) == 0x1B:  # Esc closes
+            user32.DestroyWindow(hwnd)
+            return 0
+        if msg == 0x0002:  # WM_DESTROY
+            user32.PostQuitMessage(0)
+            return 0
+        return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+    def run():
+        try:
+            wc = WNDCLASSW()
+            wc.style = 0
+            wc.lpfnWndProc = ctypes.cast(proc_ref, ctypes.c_void_p)
+            wc.cbClsExtra = 0; wc.cbWndExtra = 0
+            wc.hInstance = hinst
+            wc.hIcon = None
+            wc.hCursor = cursor
+            wc.hbrBackground = None
+            wc.lpszMenuName = None
+            wc.lpszClassName = class_name
+            user32.RegisterClassW(ctypes.byref(wc))
+            style = 0x00C00000 | 0x00080000  # WS_CAPTION | WS_SYSMENU (no resize frame)
+            exstyle = 0x00040000  # WS_EX_APPWINDOW
+            rc = RECT(0, 0, w, h)
+            user32.AdjustWindowRectEx(ctypes.byref(rc), style, False, exstyle)
+            ww = rc.right - rc.left; wh = rc.bottom - rc.top
+            win_size[0] = ww; win_size[1] = wh
+            sw = user32.GetSystemMetrics(0); sh = user32.GetSystemMetrics(1)
+            x = max(0, (sw - ww) // 2); y = max(0, (sh - wh) // 2)
+            win_title = title or ("Nova Render - %d x %d" % (w, h))
+            hwnd = user32.CreateWindowExW(exstyle, class_name, win_title, style,
+                                          x, y, max(1, ww), max(1, wh), None, None, hinst, None)
+            if not hwnd:
+                return
+            canvas._window_open = True
+            user32.ShowWindow(hwnd, 5)  # SW_SHOW
+            user32.UpdateWindow(hwnd)
+            try:
+                user32.SetForegroundWindow(hwnd); user32.BringWindowToTop(hwnd)
+            except Exception:
+                pass
+            m = MSG()
+            while user32.GetMessageW(ctypes.byref(m), None, 0, 0) > 0:
+                user32.TranslateMessage(ctypes.byref(m))
+                user32.DispatchMessageW(ctypes.byref(m))
+        finally:
+            try:
+                canvas._window_open = False
+            except Exception:
+                pass
+
+    proc_ref = WNDPROC(wndproc)
+    bmi = BITMAPINFO()
+    bmi.bmiHeader.biSize = ctypes.sizeof(BITMAPINFOHEADER)
+    bmi.bmiHeader.biWidth = w
+    bmi.bmiHeader.biHeight = -h
+    bmi.bmiHeader.biPlanes = 1
+    bmi.bmiHeader.biBitCount = 32
+    bmi.bmiHeader.biCompression = 0
+    bmi.bmiHeader.biSizeImage = len(bgra)
+    dib = (ctypes.c_ubyte * len(bgra)).from_buffer_copy(bgra)
+
+    if wait:
+        run()
+        return True
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return True

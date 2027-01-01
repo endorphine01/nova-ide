@@ -98,7 +98,11 @@ python -m nova_lang compile file.nova --exe   # standalone bundle / .exe
 - **GPU compute kernels:** `kernel void Add(...)`, `threadId()`, `GpuBuffer`, `.launch(...)`
   (simulated device — CPU-backed, great for learning/parallel algorithms)
 - **2D render library:** `Render.canvas(w, h)`, `rect`, `roundRect`/`roundedRect`, `circle`, `ellipse`, `ring`,
-  `line`, `polyline`, `polygon`, `triangle`, `arc`, gradients, `save("out.png")` to PNG — see `examples/render.nova`
+  `line`, `polyline`, `polygon`, `triangle`, `arc`, gradients, `save("out.png")` to PNG — see `examples/render.nova`.
+  On Windows, Run opens the drawing in its own native window (press `Esc` to close). Auto-created
+  canvases crop to the drawn content, so a 20 x 20 rect opens an exact 20 x 20 window and a
+  40 x 20 rect opens a 40 x 20 window. Colors accept names (`"red"`), hex (`"#ff0000"`,
+  `"ff0000"`, `"0xff0000"`, `0xFF0000`, `0xFF0000FF`), `rgb(...)`, and lists.
 - **Built-in math:** `sin`/`cos`/`tan`/`log`/`sqrt`/`gcd`/... as globals and `Math.*`, with IDE completion
 - **GLFW + OpenGL + GLSL:** real `glfw3.dll` if present, a native Win32/OpenGL window on Windows,
   and an always-available offscreen framebuffer with a CPU GLSL subset — plus keyboard/mouse callbacks.

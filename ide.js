@@ -780,7 +780,7 @@ function conRunSource(source, filename, modeLabel){
    if(j.output) conPrint(j.output.replace(/\s+$/,''),'c-out');
    if(j.error) conPrint('NovaError: '+j.error,'c-err');
    conPrint('Process finished with exit code '+(j.error?1:0),'c-done');
-   if(j.render) showRenderPreview(j.render);
+   { const ip=document.getElementById('imagePreview'); if(ip && ip.dataset.render==='1') hideImagePreview(); }
    return j;
  }).catch(e=>{ conPrint('Console backend error: '+e,'c-err'); });
 }
@@ -799,8 +799,7 @@ async function runProgram(){
   if(j.output) conPrint(j.output.replace(/\s+$/,''),'c-out');
   if(j.error){ conPrint('NovaError: '+j.error,'c-err'); conPrint('Process finished with exit code 1','c-done'); }
   else conPrint('Process finished with exit code 0','c-done');
-  if(j.render) showRenderPreview(j.render);
-  else { const ip=document.getElementById('imagePreview'); if(ip && ip.dataset.render==='1') hideImagePreview(); }
+  { const ip=document.getElementById('imagePreview'); if(ip && ip.dataset.render==='1') hideImagePreview(); }
   $('#sbReady').textContent=j.error?'Finished with errors':'Ready';
   updateProblems(j.error);
  }catch(e){out.textContent='Backend error: '+e; conPrint('Backend error: '+e,'c-err');}
@@ -819,7 +818,7 @@ async function startDebug(){
  state.debug.on=true;
  try{const j=await apiPost('/api/debug/start',{source:src,filename:name,vm:vm,breakpoints:state.bps});
   renderDebugOutput(j); applySnapshot(j.snapshot);
-  if(j.render) showRenderPreview(j.render);
+  { const ip=document.getElementById('imagePreview'); if(ip && ip.dataset.render==='1') hideImagePreview(); }
   if(j.output) conPrint(j.output.replace(/\s+$/,''),'c-out');
   if(j.error) conPrint('NovaError: '+j.error,'c-err');
   $('#debugStatus').textContent=j.error?('Error: '+j.error):'Paused (VM '+vm.options+')';
@@ -895,7 +894,7 @@ async function dbgStep(mode){
  try{const j=await apiPost('/api/debug/step',{mode:mode});
   if(mode==='stop'){$('#debugStatus').textContent='Stopped'; state.debug.on=false; $('#debugToolbar').classList.add('hidden'); return;}
   renderDebugOutput(j); applySnapshot(j.snapshot);
-  if(j.render) showRenderPreview(j.render);
+  { const ip=document.getElementById('imagePreview'); if(ip && ip.dataset.render==='1') hideImagePreview(); }
   $('#debugStatus').textContent='Paused';
  }catch(e){$('#debugStatus').textContent='Step error: '+e;}
 }

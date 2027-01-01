@@ -474,6 +474,16 @@ def _render_payload(interp):
     except Exception:
         return None
 
+def _show_render_native(interp):
+    c = getattr(interp, '_render_active', None) if interp is not None else None
+    if c is None or os.environ.get('NOVA_RENDER_WINDOW', '1') == '0':
+        return
+    try:
+        from nova_lang.render import show_window
+        show_window(c, wait=False)
+    except Exception:
+        pass
+
 def run_source(src, filename, vm=None, debug_slot=None):
     os.environ['NOVA_OUTPUT_DIR'] = ROOT
     interp = Interpreter()
@@ -950,6 +960,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._json({'ok': True, 'diagnostics': check_source(body.get('source',''), body.get('filename','<ide>'))})
         if u.path == '/api/run':
             out, err, _interp = run_source(body.get('source',''), body.get('filename','<ide>'))
+            _show_render_native(_interp)
             return self._json({'output': out, 'error': err, 'render': _render_payload(_interp)})
         if u.path == '/api/debug/start':
             vm = body.get('vm', {})
@@ -960,6 +971,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             DEBUG['cfg'] = cfg
             def worker():
                 out, err, interp = run_source(body.get('source',''), body.get('filename','<ide>'), vm=cfg, debug_slot=DEBUG)
+                if not err:
+                    _show_render_native(interp)
                 DEBUG['output'] = out; DEBUG['error'] = err; DEBUG['done'] = True
             DEBUG['thread'] = threading.Thread(target=worker, daemon=True)
             DEBUG['thread'].start()

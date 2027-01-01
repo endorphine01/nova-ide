@@ -16,6 +16,13 @@ def run_file(path):
         print(f"SyntaxError: {e}", file=sys.stderr); return 1
     except SystemExit as e:
         return int(e.code or 0)
+    c = getattr(interp, "_render_active", None)
+    if c is not None and os.name == "nt" and os.environ.get("NOVA_RENDER_WINDOW", "1") != "0":
+        try:
+            from nova_lang.render import show_window
+            show_window(c, wait=True)
+        except Exception as e:
+            print("Render window error: %s" % e, file=sys.stderr)
     return 0
 
 def repl():
