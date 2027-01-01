@@ -121,6 +121,7 @@ class NovaCanvas:
         self.h = max(1, int(h))
         self.buf = bytearray(self.w * self.h * 4)
         self.auto_created = False
+        self.window_resizable = False
 
     def __repr__(self):
         return f"<canvas {self.w}x{self.h}>"
@@ -206,7 +207,9 @@ class NovaCanvas:
         return [self.buf[i] / 255.0, self.buf[i + 1] / 255.0, self.buf[i + 2] / 255.0, self.buf[i + 3] / 255.0]
 
     # ---- shapes ----
-    def rect(self, x, y, w, h, color="white"):
+    def rect(self, x, y, w, h, color="white", resizable=None):
+        if resizable is not None:
+            self.window_resizable = bool(resizable)
         r, g, b, a = parse_color(color)
         x = float(x); y = float(y); w = float(w); h = float(h)
         if w < 0:
@@ -610,6 +613,9 @@ def show_window(canvas, wait=True, title=None):
                     ("wParam", WPARAM), ("lParam", LPARAM), ("time", wintypes.DWORD),
                     ("pt", wintypes.POINT), ("lPrivate", wintypes.DWORD)]
 
+    user32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(RECT)]
+    user32.GetClientRect.restype = wintypes.BOOL
+    user32.InvalidateRect.argtypes = [wintypes.HWND, ctypes.c_void_p, wintypes.BOOL]
     user32.BeginPaint.argtypes = [wintypes.HWND, ctypes.POINTER(PAINTSTRUCT)]
     user32.BeginPaint.restype = wintypes.HDC
     user32.EndPaint.argtypes = [wintypes.HWND, ctypes.POINTER(PAINTSTRUCT)]
@@ -626,18 +632,32 @@ def show_window(canvas, wait=True, title=None):
     cursor = user32.LoadCursorW(None, ctypes.c_void_p(32512))
 
     win_size = [0, 0]
+    resizable = bool(getattr(canvas, "window_resizable", False))
 
     def wndproc(hwnd, msg, wparam, lparam):
         if msg == 0x0024 and win_size[0] > 0:  # WM_GETMINMAXINFO
             mmi = ctypes.cast(lparam, ctypes.POINTER(MINMAXINFO)).contents
             mmi.ptMinTrackSize.x = win_size[0]; mmi.ptMinTrackSize.y = win_size[1]
-            mmi.ptMaxTrackSize.x = win_size[0]; mmi.ptMaxTrackSize.y = win_size[1]
+            if resizable:
+                mmi.ptMaxTrackSize.x = 32767; mmi.ptMaxTrackSize.y = 32767
+            else:
+                mmi.ptMaxTrackSize.x = win_size[0]; mmi.ptMaxTrackSize.y = win_size[1]
+            return 0
+        if msg == 0x0005:  # WM_SIZE
+            if int(wparam) != 1:
+                user32.InvalidateRect(hwnd, None, False)
             return 0
         if msg == 0x000F:  # WM_PAINT
             ps = PAINTSTRUCT()
             hdc = user32.BeginPaint(hwnd, ctypes.byref(ps))
             if hdc:
-                gdi32.StretchDIBits(hdc, 0, 0, w, h, 0, 0, w, h,
+                dw, dh = w, h
+                if resizable:
+                    cr = RECT()
+                    if user32.GetClientRect(hwnd, ctypes.byref(cr)):
+                        dw = max(1, cr.right - cr.left)
+                        dh = max(1, cr.bottom - cr.top)
+                gdi32.StretchDIBits(hdc, 0, 0, dw, dh, 0, 0, w, h,
                                     ctypes.cast(dib, ctypes.c_void_p), ctypes.byref(bmi), 0, 0x00CC0020)
                 user32.EndPaint(hwnd, ctypes.byref(ps))
             return 0
@@ -664,7 +684,9 @@ def show_window(canvas, wait=True, title=None):
             wc.lpszMenuName = None
             wc.lpszClassName = class_name
             user32.RegisterClassW(ctypes.byref(wc))
-            style = 0x00C00000 | 0x00080000  # WS_CAPTION | WS_SYSMENU (no resize frame)
+            style = 0x00C00000 | 0x00080000  # WS_CAPTION | WS_SYSMENU
+            if resizable:
+                style |= 0x00040000 | 0x00010000 | 0x00020000  # WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX
             exstyle = 0x00040000  # WS_EX_APPWINDOW
             rc = RECT(0, 0, w, h)
             user32.AdjustWindowRectEx(ctypes.byref(rc), style, False, exstyle)
